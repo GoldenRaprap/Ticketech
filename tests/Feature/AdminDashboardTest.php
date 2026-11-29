@@ -1,0 +1,42 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Ticket;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AdminDashboardTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_dashboard_counts_unique_ticket_requesters_instead_of_registered_accounts(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        User::factory()->create(['role' => 'requester']);
+
+        $this->createTicket('ED-2026-000301', 'Jamie@example.edu');
+        $this->createTicket('ED-2026-000302', 'JAMIE@example.edu');
+        $this->createTicket('ED-2026-000303', 'alex@example.edu');
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('requesterCount', 2);
+    }
+
+    private function createTicket(string $ticketNumber, string $requesterEmail): Ticket
+    {
+        return Ticket::create([
+            'ticket_number' => $ticketNumber,
+            'requester_name' => 'Jamie Student',
+            'student_id' => 'PCU-001',
+            'requester_email' => $requesterEmail,
+            'subject' => 'Support request '.$ticketNumber,
+            'description' => 'A test request.',
+            'priority' => 'Medium',
+            'status' => 'New',
+        ]);
+    }
+}

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Ticket;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class AdminDashboardController extends Controller
@@ -16,7 +17,11 @@ class AdminDashboardController extends Controller
             'ticketCount' => Ticket::query()->count(),
             'openTicketCount' => Ticket::query()->whereIn('status', $openStatuses)->count(),
             'staffCount' => User::query()->where('role', 'staff')->where('employment_status', 'active')->count(),
-            'requesterCount' => User::query()->where('role', 'requester')->count(),
+            'requesterCount' => Ticket::query()
+                ->whereNotNull('requester_email')
+                ->whereRaw("TRIM(requester_email) <> ''")
+                ->distinct()
+                ->count(DB::raw('LOWER(TRIM(requester_email))')),
         ]);
     }
 }
