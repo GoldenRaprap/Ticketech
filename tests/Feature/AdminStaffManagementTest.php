@@ -171,6 +171,21 @@ class AdminStaffManagementTest extends TestCase
         $this->assertSame('active', $anotherStaff->refresh()->employment_status);
     }
 
+    public function test_super_admin_sees_role_permission_matrix_on_user_access_page(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)->get(route('admin.users'))
+            ->assertOk()
+            ->assertSee('Role permission matrix')
+            ->assertSee('Department Admin')
+            ->assertSee('Super Admin')
+            ->assertSee('Manage department staff access')
+            ->assertSee('Change staff and administrator roles')
+            ->assertSee('Not allowed')
+            ->assertSee('Allowed');
+    }
+
     public function test_empty_pending_approvals_and_registration_blocks_are_collapsed_after_the_staff_directory(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

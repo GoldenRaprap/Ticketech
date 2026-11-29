@@ -1,4 +1,4 @@
-<aside id="staff-sidebar" class="staff-sidebar" aria-label="{{ auth()->user()->isAdmin() ? 'Super Admin' : (auth()->user()->isDepartmentAdmin() ? 'Department Admin' : 'Staff') }} navigation" data-staff-notification-poll data-updates-url="{{ route('staff.notifications.updates') }}" data-latest-notification-id="{{ $sidebarLatestNotificationId }}">
+<aside id="staff-sidebar" class="staff-sidebar" aria-label="{{ auth()->user()->isAdmin() ? 'Super Admin' : (auth()->user()->isDepartmentAdmin() ? 'Department Admin' : 'Staff') }} navigation">
     <div class="sidebar-top">
         <a class="sidebar-brand" href="{{ auth()->user()->isAdmin() ? route('admin.dashboard') : route('staff.dashboard') }}">
             <img src="{{ asset('images/TickeTech_Logo_Transparent.png') }}" alt="Ticketech Edtech Support System">
@@ -64,7 +64,9 @@
         @endunless
 
         @if (auth()->user()->isAdmin())
-            <span class="sidebar-section-label sidebar-link-label">Administration</span>
+            <div class="sidebar-admin-navigation">
+                <span class="sidebar-section-label sidebar-link-label">Administration</span>
+                <div class="sidebar-admin-navigation-links">
 
             <a class="sidebar-link {{ request()->routeIs('admin.knowledge-base*') ? 'active' : '' }}" href="{{ route('admin.knowledge-base') }}" title="Knowledge Base">
                 <span class="sidebar-icon" aria-hidden="true">
@@ -75,13 +77,25 @@
                 <span class="sidebar-link-label">Knowledge Base</span>
             </a>
 
-            <a class="sidebar-link {{ request()->routeIs('admin.users') ? 'active' : '' }}" href="{{ route('admin.users') }}" title="User Access">
-                <span class="sidebar-icon" aria-hidden="true">♙</span>
-                <span class="sidebar-link-label">User Access</span>
-                @if ($sidebarPendingStaffApplicationCount > 0)
-                    <span class="sidebar-notification-badge sidebar-notification-badge--blue" aria-label="{{ $sidebarPendingStaffApplicationCount }} pending staff applications">{{ $sidebarPendingStaffApplicationCount > 9 ? '9+' : $sidebarPendingStaffApplicationCount }}</span>
-                @endif
-            </a>
+            <div class="sidebar-dropdown {{ request()->routeIs('admin.users*') ? 'is-open' : '' }}">
+                <div class="sidebar-dropdown-summary">
+                    <a class="sidebar-dropdown-page-link" href="{{ route('admin.users') }}" title="User Access">
+                        <span class="sidebar-icon" aria-hidden="true">♙</span>
+                        <span class="sidebar-dropdown-label">User Access</span>
+                    </a>
+                    <button class="sidebar-dropdown-toggle" type="button" aria-label="Toggle User Access submenu" aria-controls="user-access-submenu" aria-expanded="{{ request()->routeIs('admin.users*') ? 'true' : 'false' }}" data-sidebar-dropdown-toggle>
+                        <svg class="sidebar-dropdown-chevron" aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="m7 8 3 3 3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                </div>
+                <div class="sidebar-dropdown-links" id="user-access-submenu">
+                    <a class="sidebar-dropdown-link {{ request()->is('admin/users') && request()->getRequestUri() === '/admin/users' ? 'active' : '' }}" href="{{ route('admin.users').'#new-staff' }}" title="New Staff"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><circle cx="8" cy="6" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M2.8 16c.4-2.7 2.2-4.2 5.2-4.2 1.2 0 2.2.3 3 .8M15.5 10.5v6m-3-3h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span>New Staff</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.users', ['status' => 'active']).'#active-staff' }}" title="Active Staff"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><circle cx="8" cy="6" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M2.8 16c.4-2.7 2.2-4.2 5.2-4.2 1.8 0 3.2.6 4.1 1.8m1.4-.9 1.5 1.5 2.7-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Active Staff</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.users', ['status' => 'inactive']).'#inactive-staff' }}" title="Inactive Staff"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><circle cx="8" cy="6" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M2.8 16c.4-2.7 2.2-4.2 5.2-4.2 1.8 0 3.2.6 4.1 1.8m1.4-1.6 4 4m0-4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span>Inactive Staff</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.users').'#pending-staff' }}" title="Pending Staff"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M10 6v4l2.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Pending Staff</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.users').'#pending-staff' }}" title="Pending Applications"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><rect x="2.5" y="4" width="15" height="12" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="m3.5 5 6.5 5 6.5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Pending Applications</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.users').'#blocked-registration-emails' }}" title="Blocked Registration Emails"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.5"/><path d="m5 5 10 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span>Blocked Registration Emails</span></a>
+                </div>
+            </div>
 
             <a class="sidebar-link {{ request()->routeIs('admin.moderation*') ? 'active' : '' }}" href="{{ route('admin.moderation') }}" title="Client Moderation">
                 <span class="sidebar-icon" aria-hidden="true">⚑</span>
@@ -91,10 +105,23 @@
                 @endif
             </a>
 
-            <a class="sidebar-link {{ request()->routeIs('admin.sla-settings*') ? 'active' : '' }}" href="{{ route('admin.sla-settings') }}" title="Tools">
-                <span class="sidebar-icon" aria-hidden="true">◷</span>
-                <span class="sidebar-link-label">Tools</span>
-            </a>
+            <div class="sidebar-dropdown {{ request()->routeIs('admin.sla-settings*') ? 'is-open' : '' }}">
+                <div class="sidebar-dropdown-summary">
+                    <a class="sidebar-dropdown-page-link" href="{{ route('admin.sla-settings') }}" title="Tools">
+                        <span class="sidebar-icon" aria-hidden="true">◷</span>
+                        <span class="sidebar-dropdown-label">Tools</span>
+                    </a>
+                    <button class="sidebar-dropdown-toggle" type="button" aria-label="Toggle Tools submenu" aria-controls="tools-submenu" aria-expanded="{{ request()->routeIs('admin.sla-settings*') ? 'true' : 'false' }}" data-sidebar-dropdown-toggle>
+                        <svg class="sidebar-dropdown-chevron" aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="m7 8 3 3 3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                </div>
+                <div class="sidebar-dropdown-links" id="tools-submenu">
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.sla-settings').'#sla-targets' }}" title="SLA"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M10 6v4l2.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>SLA</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.sla-settings').'#departments' }}" title="Department"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M3 17V5l7-2 7 2v12M1.5 17h17M6 7h1m6 0h1M6 10h1m6 0h1M8 17v-4h4v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Department</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.sla-settings').'#categories' }}" title="Category"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M3 4h14v3H3zM3 9h14v3H3zM3 14h9v3H3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span><span>Category</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.sla-settings').'#priority-rules' }}" title="Priority"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M10 3v8m0 3v.2M3.9 16.5h12.2a1.2 1.2 0 0 0 1-1.8L11 3.8a1.2 1.2 0 0 0-2 0L2.9 14.7a1.2 1.2 0 0 0 1 1.8Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Priority</span></a>
+                </div>
+            </div>
 
             <a class="sidebar-link {{ request()->routeIs('admin.audit-logs') ? 'active' : '' }}" href="{{ route('admin.audit-logs') }}" title="Audit Logs">
                 <span class="sidebar-icon" aria-hidden="true">
@@ -107,20 +134,39 @@
                 <span class="sidebar-link-label">Audit Logs</span>
             </a>
 
-            <a class="sidebar-link {{ request()->routeIs('admin.system-settings') ? 'active' : '' }}" href="{{ route('admin.system-settings') }}" title="System Settings">
-                <span class="sidebar-icon" aria-hidden="true">⚙</span>
-                <span class="sidebar-link-label">System Settings</span>
-            </a>
+            <div class="sidebar-dropdown {{ request()->routeIs('admin.system-settings*') ? 'is-open' : '' }}">
+                <div class="sidebar-dropdown-summary">
+                    <a class="sidebar-dropdown-page-link" href="{{ route('admin.system-settings') }}" title="System Settings">
+                        <span class="sidebar-icon" aria-hidden="true">⚙</span>
+                        <span class="sidebar-dropdown-label">System Settings</span>
+                    </a>
+                    <button class="sidebar-dropdown-toggle" type="button" aria-label="Toggle System Settings submenu" aria-controls="system-settings-submenu" aria-expanded="{{ request()->routeIs('admin.system-settings*') ? 'true' : 'false' }}" data-sidebar-dropdown-toggle>
+                        <svg class="sidebar-dropdown-chevron" aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="m7 8 3 3 3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                </div>
+                <div class="sidebar-dropdown-links" id="system-settings-submenu">
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.system-settings').'#availability' }}" title="Availability"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M3 10a7 7 0 1 1 2.1 5M3 14v-4h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 6v4l2.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Availability</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.system-settings').'#email-delivery' }}" title="Email Delivery"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><rect x="2.5" y="4" width="15" height="12" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="m3.5 5 6.5 5 6.5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Email Delivery</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.system-settings').'#bot-protection' }}" title="Bot Protection"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M10 2.5 16 5v4.7c0 3.6-2.3 6.3-6 7.8-3.7-1.5-6-4.2-6-7.8V5l6-2.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m7.5 9.5 1.7 1.7 3.5-3.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Bot Protection</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.system-settings').'#service-hours' }}" title="Service Hours"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M10 6v4l2.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Service Hours</span></a>
+                </div>
+                </div>
+            </div>
+            </div>
         @elseif (auth()->user()->can('manage-user-access'))
-            <span class="sidebar-section-label sidebar-link-label">Administration</span>
+            <div class="sidebar-admin-navigation">
+                <span class="sidebar-section-label sidebar-link-label">Administration</span>
+                <div class="sidebar-admin-navigation-links">
 
-            <a class="sidebar-link {{ request()->routeIs('admin.users*') ? 'active' : '' }}" href="{{ route('admin.users') }}" title="User Access">
-                <span class="sidebar-icon" aria-hidden="true">♙</span>
-                <span class="sidebar-link-label">User Access</span>
-                @if ($sidebarPendingStaffApplicationCount > 0)
-                    <span class="sidebar-notification-badge sidebar-notification-badge--blue" aria-label="{{ $sidebarPendingStaffApplicationCount }} pending staff applications">{{ $sidebarPendingStaffApplicationCount > 9 ? '9+' : $sidebarPendingStaffApplicationCount }}</span>
-                @endif
-            </a>
+                    <a class="sidebar-link {{ request()->routeIs('admin.users*') ? 'active' : '' }}" href="{{ route('admin.users') }}" title="User Access">
+                        <span class="sidebar-icon" aria-hidden="true">♙</span>
+                        <span class="sidebar-link-label">User Access</span>
+                        @if ($sidebarPendingStaffApplicationCount > 0)
+                            <span class="sidebar-notification-badge sidebar-notification-badge--blue" aria-label="{{ $sidebarPendingStaffApplicationCount }} pending staff applications">{{ $sidebarPendingStaffApplicationCount > 9 ? '9+' : $sidebarPendingStaffApplicationCount }}</span>
+                        @endif
+                    </a>
+                </div>
+            </div>
         @endif
     </nav>
 

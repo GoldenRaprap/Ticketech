@@ -104,7 +104,9 @@ class AuthenticationTest extends TestCase
         $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk();
         $this->actingAs($admin)->get(route('admin.users'))->assertOk()
             ->assertSee('admin-console-page', false)
-            ->assertSee('Add staff accounts');
+            ->assertSee('Add staff accounts')
+            ->assertSee('<a class="sidebar-dropdown-page-link" href="'.route('admin.users').'" title="User Access">', false)
+            ->assertSee('aria-expanded="true" data-sidebar-dropdown-toggle', false);
         $this->actingAs($admin)->get(route('admin.moderation'))->assertOk()
             ->assertSee('admin-console-page', false)
             ->assertSee('Pending reports');
@@ -123,9 +125,26 @@ class AuthenticationTest extends TestCase
         $this->actingAs($admin)->get(route('staff.dashboard'))->assertOk();
 
         $this->get(route('admin.dashboard'))
-            ->assertSee('title="Tools"', false)
-            ->assertSee('<span class="sidebar-link-label">Tools</span>', false)
-            ->assertSee('<strong>Ticket Options</strong>', false);
+            ->assertSee('New Staff')
+            ->assertSee('Active Staff')
+            ->assertSee('Inactive Staff')
+            ->assertSee('Pending Staff')
+            ->assertSee('Blocked Registration Emails')
+            ->assertSee('SLA')
+            ->assertSee('Department')
+            ->assertSee('Category')
+            ->assertSee('Priority')
+            ->assertSee('Email Delivery')
+            ->assertSee('Bot Protection')
+            ->assertSee('Service Hours')
+            ->assertSee('Availability')
+            ->assertSee('New Tickets')
+            ->assertDontSee('View Tickets')
+            ->assertSee('<a class="primary-button" href="'.route('staff.tickets.create').'">New Tickets</a>', false)
+            ->assertSee('<a class="sidebar-dropdown-page-link" href="'.route('admin.users').'" title="User Access">', false)
+            ->assertSee('<a class="sidebar-dropdown-page-link" href="'.route('admin.sla-settings').'" title="Tools">', false)
+            ->assertSee('<a class="sidebar-dropdown-page-link" href="'.route('admin.system-settings').'" title="System Settings">', false)
+            ->assertSee('<button class="sidebar-dropdown-toggle" type="button" aria-label="Toggle User Access submenu" aria-controls="user-access-submenu" aria-expanded="false" data-sidebar-dropdown-toggle>', false);
     }
 
     public function test_staff_and_admin_can_sign_out_from_the_sidebar_account_control(): void

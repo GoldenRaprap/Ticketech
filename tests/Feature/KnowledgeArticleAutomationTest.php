@@ -158,6 +158,174 @@ class KnowledgeArticleAutomationTest extends TestCase
         $this->assertStringContainsString('Forget the old network profile and reconnect.', $article->draft_body);
     }
 
+    public function test_a_matching_article_is_updated_instead_of_suggesting_a_duplicate_new_article(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $department = Department::factory()->create(['name' => 'Systems and Application Support']);
+        $category = Category::factory()->create([
+            'name' => 'Systems and Application Support',
+            'department_id' => $department->id,
+        ]);
+        $article = KnowledgeArticle::create([
+            'author_id' => $admin->id,
+            'title' => 'Faculty scheduling information system returns intermittent errors',
+            'slug' => 'faculty-scheduling-information-system-errors',
+            'category' => 'Systems and Application Support',
+            'summary' => 'Resolve intermittent errors in the faculty scheduling information system.',
+            'body' => '<h2>Overview</h2><p>'.implode(' ', [
+                'astronomy', 'volcanology', 'quartz', 'nebula', 'cartography', 'geology',
+                'archipelago', 'meteorology', 'crystallography', 'paleontology',
+                'botanical', 'microscopy', 'topography', 'oceanography', 'mineralogy',
+                'constellation', 'hydrology', 'seismology', 'taxonomy', 'glaciology',
+                'ornithology', 'sedimentology', 'spectroscopy', 'geomorphology',
+            ]).'</p>',
+            'is_published' => true,
+            'published_at' => now(),
+        ]);
+        $ticket = Ticket::create([
+            'ticket_number' => 'ED-2026-009013',
+            'department_id' => $department->id,
+            'category_id' => $category->id,
+            'requester_name' => 'Requester',
+            'student_id' => '202300013',
+            'requester_email' => 'requester4@example.edu',
+            'subject' => 'Faculty scheduling information system shows a partial system error',
+            'description' => 'Faculty cannot load schedules when the information system shows a partial error.',
+            'priority' => 'Medium',
+            'status' => 'Resolved',
+        ]);
+        $ticket->comments()->create([
+            'author_id' => $admin->id,
+            'author_name' => $admin->name,
+            'body' => 'Review the scheduling service logs and correct the delayed database connection.',
+            'is_internal' => false,
+        ]);
+
+        $suggestion = app(KnowledgeArticleSuggestionGenerator::class)->generateForTicket($ticket);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame($article->id, $suggestion->target_article_id);
+        $this->assertSame([$ticket->id], $suggestion->source_ticket_ids);
+        $this->assertDatabaseCount('knowledge_articles', 1);
+
+        $this->actingAs($admin)
+            ->get(route('admin.knowledge-base'))
+            ->assertOk()
+            ->assertSee('Update existing article')
+            ->assertSee($article->title)
+            ->assertSee('% similarity');
+
+        $this->post(route('admin.knowledge-base.suggestions.approve', $suggestion))
+            ->assertRedirect(route('admin.knowledge-base'));
+
+        $this->assertStringContainsString(
+            'Review the scheduling service logs and correct the delayed database connection.',
+            $article->fresh()->draft_body,
+        );
+        $this->assertDatabaseHas('knowledge_article_suggestions', [
+            'id' => $suggestion->id,
+            'status' => 'approved',
+        ]);
+        $this->assertDatabaseCount('knowledge_articles', 1);
+    }
+
+    public function test_an_existing_article_draft_is_a_valid_update_target(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $department = Department::factory()->create();
+        $category = Category::factory()->create([
+            'name' => 'Scheduling',
+            'department_id' => $department->id,
+        ]);
+        $article = KnowledgeArticle::create([
+            'author_id' => $admin->id,
+            'title' => 'Faculty scheduling information system returns intermittent errors',
+            'slug' => 'faculty-scheduling-draft',
+            'category' => 'Scheduling',
+            'summary' => 'Resolve intermittent errors in the faculty scheduling system.',
+            'body' => '<p>Review the scheduling system service logs.</p>',
+            'is_published' => false,
+        ]);
+        $ticket = Ticket::create([
+            'ticket_number' => 'ED-2026-009014',
+            'department_id' => $department->id,
+            'category_id' => $category->id,
+            'requester_name' => 'Requester',
+            'student_id' => '202300014',
+            'requester_email' => 'requester5@example.edu',
+            'subject' => 'Faculty scheduling information system shows a partial system error',
+            'description' => 'Faculty cannot load schedules when the information system shows a partial error.',
+            'priority' => 'Medium',
+            'status' => 'Resolved',
+        ]);
+        $ticket->comments()->create([
+            'author_id' => $admin->id,
+            'author_name' => $admin->name,
+            'body' => 'Correct the delayed database connection.',
+            'is_internal' => false,
+        ]);
+
+        $suggestion = app(KnowledgeArticleSuggestionGenerator::class)->generateForTicket($ticket);
+
+        $this->assertNotNull($suggestion);
+        $this->assertSame($article->id, $suggestion->target_article_id);
+        $this->assertDatabaseCount('knowledge_articles', 1);
+    }
+
+    public function test_new_article_suggestion_confidence_reflects_similarity_between_source_tickets(): void
+    {
+        $department = Department::factory()->create();
+        $category = Category::factory()->create([
+            'name' => 'Learning Management System',
+            'department_id' => $department->id,
+        ]);
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'department_id' => $department->id,
+        ]);
+        $firstTicket = Ticket::create([
+            'ticket_number' => 'ED-2026-009015',
+            'department_id' => $department->id,
+            'category_id' => $category->id,
+            'requester_name' => 'Requester One',
+            'student_id' => '202300015',
+            'requester_email' => 'requester6@example.edu',
+            'subject' => 'LMS assignment submission receipt missing',
+            'description' => 'The learning platform does not show the submission receipt.',
+            'priority' => 'Medium',
+            'status' => 'Resolved',
+        ]);
+        $secondTicket = Ticket::create([
+            'ticket_number' => 'ED-2026-009016',
+            'department_id' => $department->id,
+            'category_id' => $category->id,
+            'requester_name' => 'Requester Two',
+            'student_id' => '202300016',
+            'requester_email' => 'requester7@example.edu',
+            'subject' => 'LMS assignment submission receipt unavailable',
+            'description' => 'The learning platform does not show the submission receipt today.',
+            'priority' => 'Medium',
+            'status' => 'Resolved',
+        ]);
+
+        foreach ([$firstTicket, $secondTicket] as $ticket) {
+            $ticket->comments()->create([
+                'author_id' => $staff->id,
+                'author_name' => $staff->name,
+                'body' => 'Refresh the submission page and confirm the receipt appears.',
+                'is_internal' => false,
+            ]);
+        }
+
+        $suggestion = app(KnowledgeArticleSuggestionGenerator::class)->generateForTicket($firstTicket);
+
+        $this->assertNotNull($suggestion);
+        $this->assertNull($suggestion->target_article_id);
+        $this->assertCount(2, $suggestion->source_ticket_ids);
+        $this->assertLessThan(100, $suggestion->similarity_score);
+        $this->assertDatabaseCount('knowledge_articles', 0);
+    }
+
     public function test_new_ticket_resolution_details_accumulate_in_the_existing_article_draft(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

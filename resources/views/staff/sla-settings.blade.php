@@ -32,7 +32,7 @@
         </div>
     @endif
 
-    <form action="{{ route('admin.sla-settings.update') }}" method="post" class="admin-sla-form">
+    <form action="{{ route('admin.sla-settings.update') }}" method="post" class="admin-sla-form" id="sla-targets">
         @csrf
         @method('put')
         <section class="admin-sla-grid" aria-label="Service targets by priority">
@@ -96,7 +96,7 @@
         </header>
 
         <div class="admin-ticket-options-grid">
-            <section class="admin-ticket-option-panel" aria-labelledby="departments-heading">
+            <section class="admin-ticket-option-panel" id="departments" aria-labelledby="departments-heading">
                 <header class="admin-ticket-option-heading">
                     <div>
                         <span class="admin-page-eyebrow">01 / TICKET ROUTING</span>
@@ -134,7 +134,7 @@
                 </div>
             </section>
 
-            <section class="admin-ticket-option-panel" aria-labelledby="categories-heading" data-category-filter-panel>
+            <section class="admin-ticket-option-panel" id="categories" aria-labelledby="categories-heading" data-category-filter-panel>
                 <header class="admin-ticket-option-heading">
                     <div>
                         <span class="admin-page-eyebrow">02 / TICKET DETAILS</span>
@@ -329,7 +329,7 @@
     <form action="{{ route('admin.sla-settings.priority-keywords.update') }}" method="post" class="admin-sla-form">
         @csrf
         @method('put')
-        <section class="admin-console-card" aria-labelledby="priority-rules-heading">
+        <section class="admin-console-card" id="priority-rules" aria-labelledby="priority-rules-heading">
             <header class="admin-console-card-heading">
                 <div>
                     <span class="admin-page-eyebrow">AUTOMATIC PRIORITY</span>

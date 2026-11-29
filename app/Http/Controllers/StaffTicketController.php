@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreStaffTicketCommentRequest;
+use App\Http\Requests\StoreStaffTicketRequest;
 use App\Http\Requests\TransferStaffTicketRequest;
 use App\Http\Requests\UpdateStaffTicketRequest;
 use App\Models\Category;
+use App\Models\ClientModeration;
 use App\Models\Department;
 use App\Models\Ticket;
 use App\Models\TicketAttachment;
@@ -13,10 +15,13 @@ use App\Models\TicketEvent;
 use App\Models\User;
 use App\Models\WorkspaceNotification;
 use App\Notifications\TicketRequesterUpdate;
+use App\Services\ClientConductScreening;
 use App\Services\ImmediateNotificationSender;
 use App\Services\KnowledgeArticleSuggestionGenerator;
 use App\Services\SlaRescueAssessor;
+use App\Services\TicketDepartmentClassifier;
 use App\Services\TicketNotificationRecipients;
+use App\Services\TicketPriorityClassifier;
 use App\Services\TicketResolutionSla;
 use App\Services\TicketWorkloadAssigner;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +29,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -33,6 +39,181 @@ use Throwable;
 
 class StaffTicketController extends Controller
 {
+    public function create(): View
+    {
+        return view('staff.create-ticket');
+    }
+
+    public function store(
+        StoreStaffTicketRequest $request,
+        ClientConductScreening $conductScreening,
+        TicketDepartmentClassifier $departmentClassifier,
+        TicketPriorityClassifier $priorityClassifier,
+        TicketResolutionSla $resolutionSla,
+        TicketWorkloadAssigner $workloadAssigner,
+        TicketNotificationRecipients $notificationRecipients,
+    ): RedirectResponse {
+        $validated = $request->validated();
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
+
+        $storedAttachments = [];
+
+        try {
+            foreach ($request->file('attachment', []) ?? [] as $upload) {
+                $path = $upload->store('ticket-attachments', 'private');
+
+                if (! is_string($path) || $path === '') {
+                    throw new RuntimeException('Unable to store a staff-created ticket attachment.');
+                }
+
+                $storedAttachments[] = [
+                    'upload' => $upload,
+                    'path' => $path,
+                ];
+            }
+
+            $ticket = DB::transaction(function () use (
+                $actor,
+                $validated,
+                $storedAttachments,
+                $conductScreening,
+                $departmentClassifier,
+                $priorityClassifier,
+                $resolutionSla,
+                $workloadAssigner,
+                $notificationRecipients,
+            ): Ticket {
+                $requesterEmail = Str::lower(trim($validated['email']));
+                $moderation = ClientModeration::query()
+                    ->where('email', $requesterEmail)
+                    ->whereNull('cleared_at')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($moderation?->status === 'blocked') {
+                    throw ValidationException::withMessages([
+                        'email' => 'Ticket creation is not available for this email address.',
+                    ]);
+                }
+
+                $category = $departmentClassifier->resolve(
+                    $validated['subject'],
+                    $validated['message'],
+                );
+                $department = $category?->department;
+                $departmentId = $department?->is_active ? $department->id : null;
+                $categoryId = $departmentId === null ? null : $category?->id;
+                $priorityClassification = $priorityClassifier->classifyWithMatch(
+                    $validated['subject'],
+                    $validated['message'],
+                    $category === null ? null : trim($category->name.' '.$category->description),
+                );
+                $ticket = Ticket::query()->create([
+                    'requester_name' => $validated['name'],
+                    'student_id' => $validated['student_id'],
+                    'requester_email' => $requesterEmail,
+                    'requester_phone' => $validated['phone'] ?? null,
+                    'department_id' => $departmentId,
+                    'category_id' => $categoryId,
+                    'subject' => $validated['subject'],
+                    'description' => $validated['message'],
+                    'priority' => $priorityClassification['priority'],
+                    'status' => 'New',
+                ]);
+
+                $ticket->ticket_number = sprintf('ED-%s-%06d', now()->format('Y'), $ticket->getKey());
+                $assignee = $workloadAssigner->assign($ticket);
+                $resolutionSla->refresh($ticket);
+                $ticket->save();
+                $ticket->events()->create([
+                    'actor_id' => $actor->id,
+                    'event' => 'ticket_created',
+                    'description' => $actor->displayName().' created this ticket for '.$ticket->requester_name.'.',
+                ]);
+
+                $routingStatus = match (true) {
+                    $departmentId === null => 'needs_department',
+                    $assignee === null => 'needs_staff_assignment',
+                    default => 'assigned',
+                };
+                $triageDescription = match ($routingStatus) {
+                    'needs_department' => 'Automated triage could not match the ticket text to an active category route. Department review is needed.',
+                    'needs_staff_assignment' => "Automated triage routed this ticket to {$department->name}, but no eligible staff were available. Staff assignment is needed.",
+                    default => "Automated triage matched the ticket text to category {$category->name}, routed it to {$department->name}, and assigned it to {$assignee->displayName()} based on current active workload.",
+                };
+                $ticket->events()->create([
+                    'actor_name' => 'Automated triage',
+                    'event' => 'automated_triage',
+                    'description' => $triageDescription,
+                    'properties' => [
+                        'routing_status' => $routingStatus,
+                        'category_id' => $categoryId,
+                        'routed_category_id' => $categoryId,
+                        'routing_method' => 'ticket_text',
+                        'department_id' => $departmentId,
+                        'assigned_to_user_id' => $assignee?->id,
+                        'priority' => $priorityClassification['priority'],
+                        'priority_keyword' => $priorityClassification['keyword'],
+                    ],
+                ]);
+                $conductScreening->reportIfFlagged(
+                    $ticket,
+                    $ticket->subject."\n".$ticket->description,
+                    'initial ticket submission',
+                );
+
+                foreach ($storedAttachments as $storedAttachment) {
+                    $upload = $storedAttachment['upload'];
+                    $ticket->attachments()->create([
+                        'uploaded_by' => $actor->id,
+                        'original_name' => basename(str_replace('\\', '/', $upload->getClientOriginalName())),
+                        'disk' => 'private',
+                        'path' => $storedAttachment['path'],
+                        'mime_type' => $upload->getMimeType(),
+                        'size_bytes' => $upload->getSize(),
+                    ]);
+                }
+
+                $notificationRecipients->forNewTicket($ticket, null, $assignee?->id)
+                    ->each(fn (User $user) => WorkspaceNotification::create([
+                        'user_id' => $user->id,
+                        'ticket_id' => $ticket->id,
+                        'actor_id' => $actor->id,
+                        'type' => 'new_ticket',
+                        'title' => 'New support ticket',
+                        'message' => "{$ticket->ticket_number} · {$ticket->subject}",
+                    ]));
+
+                if ($assignee !== null) {
+                    WorkspaceNotification::create([
+                        'user_id' => $assignee->id,
+                        'ticket_id' => $ticket->id,
+                        'type' => 'assignment',
+                        'title' => 'Ticket assigned to you',
+                        'message' => "{$ticket->ticket_number} · {$ticket->subject} was assigned to you automatically.",
+                    ]);
+                }
+
+                return $ticket;
+            });
+        } catch (Throwable $exception) {
+            foreach ($storedAttachments as $storedAttachment) {
+                Storage::disk('private')->delete($storedAttachment['path']);
+            }
+
+            throw $exception;
+        }
+
+        if (! $ticket->isVisibleTo($actor)) {
+            return to_route('staff.tickets')
+                ->with('status', 'Ticket created successfully and routed to another department.');
+        }
+
+        return to_route('staff.ticket-detail', $ticket)
+            ->with('status', 'Ticket created successfully.');
+    }
+
     public function index(Request $request, TicketResolutionSla $resolutionSla): View
     {
         $user = $request->user();

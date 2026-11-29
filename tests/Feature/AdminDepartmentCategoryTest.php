@@ -56,10 +56,13 @@ class AdminDepartmentCategoryTest extends TestCase
 
         $this->assertSame($studentServices->id, $category->fresh()->department_id);
 
-        $this->get(route('admin.sla-settings'))
+        $this->get(route('admin.departments'))
             ->assertOk()
             ->assertSee('Information Technology')
-            ->assertSee('Student Services')
+            ->assertSee('Student Services');
+
+        $this->get(route('admin.categories'))
+            ->assertOk()
             ->assertSee('Account access')
             ->assertSee('Login and account issues.')
             ->assertSee('Needs review (no route)');

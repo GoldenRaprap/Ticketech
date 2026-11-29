@@ -38,9 +38,7 @@
                 </div>
             </div>
             <div class="staff-badge-row">
-                <button class="primary-button" type="button" aria-label="Enable notification sounds" aria-pressed="false" data-notification-sound-toggle>Enable sound</button>
-                <span class="sr-only" role="status" aria-live="polite" data-notification-sound-status></span>
-                <a class="primary-button" href="{{ route('staff.tickets') }}">View Tickets</a>
+                <a class="primary-button" href="{{ route('staff.tickets.create') }}">New Tickets</a>
             </div>
         </header>
         <main class="staff-content">@yield('content')</main>
@@ -81,6 +79,15 @@
                 toggle.querySelector('[data-sidebar-toggle-icon="arrow"]').toggleAttribute('hidden', !isExpanded);
             });
         }
+
+        document.querySelectorAll('[data-sidebar-dropdown-toggle]').forEach(function (toggle) {
+            toggle.addEventListener('click', function () {
+                const dropdown = toggle.closest('.sidebar-dropdown');
+                const isExpanded = dropdown.classList.toggle('is-open');
+
+                toggle.setAttribute('aria-expanded', String(isExpanded));
+            });
+        });
 
         function closeMobileSidebar() {
             staffShell.classList.remove('menu-open');

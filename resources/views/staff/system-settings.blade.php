@@ -24,7 +24,7 @@
 
     <div class="admin-settings-layout">
         <div class="admin-settings-main">
-            <section class="admin-console-card">
+            <section class="admin-console-card" id="email-delivery">
                 <header class="admin-console-card-heading">
                     <div><span class="admin-page-eyebrow">EMAIL DELIVERY</span><h2>Email sender settings</h2><p>These details appear on outgoing verification and password emails.</p></div>
                 </header>
@@ -91,7 +91,7 @@
                 </form>
             </section>
 
-            <section class="admin-console-card turnstile-settings-card">
+            <section class="admin-console-card turnstile-settings-card" id="bot-protection">
                 <header class="admin-console-card-heading">
                     <div><span class="admin-page-eyebrow">BOT PROTECTION</span><h2>Cloudflare Turnstile</h2><p>Manage the CAPTCHA keys used by public ticket submissions.</p></div>
                 </header>
@@ -136,7 +136,7 @@
                 </form>
             </section>
 
-            <section class="admin-console-card">
+            <section class="admin-console-card" id="service-hours">
                 <header class="admin-console-card-heading">
                     <div><span class="admin-page-eyebrow">SERVICE HOURS</span><h2>Resolution target business hours</h2><p>Set the local opening and closing times used to calculate resolution deadlines. Business days remain Monday to Friday; public holidays are not excluded.</p></div>
                 </header>
@@ -277,7 +277,7 @@
                 </form>
             </section>
 
-            <section class="admin-console-card">
+            <section class="admin-console-card" id="availability">
                 <header class="admin-console-card-heading">
                     <div><span class="admin-page-eyebrow">PUBLIC EXPERIENCE</span><h2>Helpdesk availability</h2><p>Current public-facing capabilities.</p></div>
                 </header>

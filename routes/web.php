@@ -93,6 +93,8 @@ Route::get('/ticket-attachments/{attachment}/preview', [TicketAttachmentPreviewC
 Route::prefix('staff')->name('staff.')->group(function () {
     Route::middleware(['audit.activity', 'staff'])->group(function () {
         Route::get('/dashboard', StaffDashboardController::class)->name('dashboard');
+        Route::get('/tickets/create', [StaffTicketController::class, 'create'])->name('tickets.create');
+        Route::post('/tickets', [StaffTicketController::class, 'store'])->name('tickets.store');
         Route::get('/tickets', [StaffTicketController::class, 'index'])->name('tickets');
         Route::get('/tickets/{ticket:ticket_number}', [StaffTicketController::class, 'show'])->name('ticket-detail');
         Route::get('/tickets/{ticket:ticket_number}/updates', [StaffTicketController::class, 'updates'])->name('ticket-updates');

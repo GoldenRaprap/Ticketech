@@ -29,8 +29,10 @@
         <form action="{{ route('admin.knowledge-base.review-settings') }}" method="post">
             @csrf
             @method('put')
-            <label for="review-threshold">Minimum ratings</label>
-            <input id="review-threshold" name="review_threshold" type="number" min="1" max="100" value="{{ old('review_threshold', $reviewThreshold) }}" required>
+            <label class="knowledge-review-settings-field" for="review-threshold">
+                <span>Minimum ratings</span>
+                <input id="review-threshold" name="review_threshold" type="number" min="1" max="100" value="{{ old('review_threshold', $reviewThreshold) }}" required>
+            </label>
             <button class="workspace-button workspace-button--secondary" type="submit">Save setting</button>
             @error('review_threshold')
                 <span class="knowledge-setting-error" role="alert">{{ $message }}</span>
@@ -64,7 +66,7 @@
                         @endif
                         <div class="knowledge-suggestion-meta">
                             <span>{{ $suggestion->category }}</span>
-                            <span>{{ $suggestion->similarity_score }}% matched</span>
+                            <span title="{{ $suggestion->target_article_id ? 'Similarity to the existing article.' : 'Similarity across the resolved source tickets.' }}">{{ $suggestion->similarity_score }}% similarity</span>
                             <span>{{ count($suggestion->source_ticket_ids ?? []) }} source tickets</span>
                         </div>
                     </div>

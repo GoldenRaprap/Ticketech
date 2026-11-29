@@ -15,6 +15,11 @@ class KnowledgeArticleSuggestionGenerator
         'that', 'the', 'this', 'with', 'your', 'cannot', 'missing', 'need',
     ];
 
+    /**
+     * @var Collection<int, KnowledgeArticle>|null
+     */
+    private ?Collection $articleCandidates = null;
+
     public function generateForTicket(Ticket $ticket): ?KnowledgeArticleSuggestion
     {
         if (! in_array($ticket->status, ['Resolved', 'Closed'], true)) {
@@ -28,44 +33,7 @@ class KnowledgeArticleSuggestionGenerator
             return null;
         }
 
-        $publishedArticles = KnowledgeArticle::query()
-            ->where('is_published', true)
-            ->get([
-                'id',
-                'title',
-                'draft_title',
-                'category',
-                'draft_category',
-                'summary',
-                'draft_summary',
-                'body',
-                'draft_body',
-            ]);
-
-        $articleMatch = $publishedArticles
-            ->map(function (KnowledgeArticle $article) use ($terms): array {
-                $articleTerms = $this->terms(implode(' ', array_filter([
-                    $article->title,
-                    $article->draft_title,
-                    $article->summary,
-                    $article->draft_summary,
-                    $article->body,
-                    $article->draft_body,
-                ])));
-                $sharedTerms = array_values(array_intersect($terms, $articleTerms));
-                $union = array_unique([...$terms, ...$articleTerms]);
-                $score = $union === [] ? 0 : (int) round(count($sharedTerms) / count($union) * 100);
-
-                return [
-                    'article' => $article,
-                    'shared_terms' => $sharedTerms,
-                    'score' => $score,
-                ];
-            })
-            ->filter(fn (array $match): bool => count($match['shared_terms']) >= 2
-                && $match['score'] >= 15)
-            ->sortByDesc('score')
-            ->first();
+        $articleMatch = $this->bestArticleMatch($ticket, $terms);
 
         if ($articleMatch !== null) {
             return $this->createUpdateSuggestion(
@@ -79,26 +47,39 @@ class KnowledgeArticleSuggestionGenerator
         $relatedTickets = Ticket::query()
             ->whereKeyNot($ticket->id)
             ->whereIn('status', ['Resolved', 'Closed'])
-            ->when($ticket->department_id !== null, fn ($query) => $query->where('department_id', $ticket->department_id))
+            ->when(
+                $ticket->department_id === null,
+                fn ($query) => $query->whereNull('department_id'),
+                fn ($query) => $query->where('department_id', $ticket->department_id),
+            )
             ->when($ticket->category_id !== null, fn ($query) => $query->where('category_id', $ticket->category_id))
             ->latest('id')
             ->limit(50)
             ->get(['id', 'ticket_number', 'department_id', 'category_id', 'subject', 'description']);
 
-        $matches = $relatedTickets
-            ->filter(function (Ticket $related) use ($terms): bool {
-                $shared = array_intersect($terms, $this->terms($related->subject.' '.$related->description));
+        $relatedTicketMatches = $relatedTickets
+            ->map(function (Ticket $related) use ($terms): array {
+                $relatedTerms = $this->terms($related->subject.' '.$related->description);
+                $sharedTerms = array_values(array_intersect($terms, $relatedTerms));
 
-                return count($shared) >= 2;
+                return [
+                    'ticket' => $related,
+                    'terms' => $relatedTerms,
+                    'shared_terms' => $sharedTerms,
+                    'score' => $this->similarityScore($terms, $relatedTerms),
+                ];
             })
+            ->filter(fn (array $match): bool => count($match['shared_terms']) >= 3
+                && $match['score'] >= 35)
+            ->sort(fn (array $first, array $second): int => $second['score'] <=> $first['score'])
             ->take(4)
-            ->prepend($ticket);
+            ->values();
 
-        if ($matches->count() < 2) {
+        if ($relatedTicketMatches->isEmpty()) {
             return null;
         }
 
-        $sourceTickets = $matches->values();
+        $sourceTickets = $relatedTicketMatches->pluck('ticket')->prepend($ticket)->values();
         $resolutionSteps = $this->resolutionSteps($sourceTickets);
 
         if ($resolutionSteps === []) {
@@ -110,6 +91,11 @@ class KnowledgeArticleSuggestionGenerator
         $summary = $this->summary($ticket, $resolutionSteps);
         $body = $this->newArticleBody($ticket, $sourceTickets, $resolutionSteps);
         $fingerprint = hash('sha256', 'new|'.mb_strtolower($category).'|'.mb_strtolower($title));
+        $sharedTerms = $terms;
+
+        foreach ($relatedTicketMatches as $relatedTicketMatch) {
+            $sharedTerms = array_values(array_intersect($sharedTerms, $relatedTicketMatch['terms']));
+        }
 
         return KnowledgeArticleSuggestion::query()->firstOrCreate(
             ['fingerprint' => $fingerprint],
@@ -120,11 +106,8 @@ class KnowledgeArticleSuggestionGenerator
                 'summary' => $summary,
                 'proposed_body' => $body,
                 'source_ticket_ids' => $sourceTickets->pluck('id')->all(),
-                'shared_terms' => array_values(array_intersect(
-                    $terms,
-                    ...$sourceTickets->skip(1)->map(fn (Ticket $source): array => $this->terms($source->subject.' '.$source->description))->all(),
-                )),
-                'similarity_score' => 100,
+                'shared_terms' => $sharedTerms,
+                'similarity_score' => (int) round($relatedTicketMatches->avg('score')),
                 'status' => 'pending',
             ],
         );
@@ -200,6 +183,127 @@ class KnowledgeArticleSuggestionGenerator
                 'status' => 'pending',
             ],
         );
+    }
+
+    /**
+     * @param  list<string>  $ticketTerms
+     * @return array{article: KnowledgeArticle, shared_terms: list<string>, score: int}|null
+     */
+    private function bestArticleMatch(Ticket $ticket, array $ticketTerms): ?array
+    {
+        $subjectTerms = $this->terms($ticket->subject);
+        $ticketCategoryTerms = $this->terms($ticket->category?->name ?? '');
+
+        $matches = $this->articleCandidates()
+            ->map(function (KnowledgeArticle $article) use ($ticketTerms, $subjectTerms, $ticketCategoryTerms): array {
+                $titleTerms = $this->terms(implode(' ', array_filter([
+                    $article->title,
+                    $article->draft_title,
+                ])));
+                $summaryTerms = $this->terms(implode(' ', array_filter([
+                    $article->summary,
+                    $article->draft_summary,
+                ])));
+                $bodyTerms = $this->terms($this->plainText(implode(' ', array_filter([
+                    $article->body,
+                    $article->draft_body,
+                ]))));
+                $categoryTerms = $this->terms(implode(' ', array_filter([
+                    $article->category,
+                    $article->draft_category,
+                ])));
+                $articleTerms = array_values(array_unique([
+                    ...$titleTerms,
+                    ...$summaryTerms,
+                    ...$bodyTerms,
+                    ...$categoryTerms,
+                ]));
+                $sharedTitleTerms = array_values(array_intersect($subjectTerms, $titleTerms));
+                $sharedTerms = array_values(array_intersect($ticketTerms, $articleTerms));
+                $subjectCoverage = count($subjectTerms) === 0
+                    ? 0
+                    : count($sharedTitleTerms) / count($subjectTerms);
+                $overallCoverage = count($ticketTerms) === 0
+                    ? 0
+                    : count($sharedTerms) / count($ticketTerms);
+                $summaryCoverage = count($ticketTerms) === 0
+                    ? 0
+                    : count(array_intersect($ticketTerms, $summaryTerms)) / count($ticketTerms);
+                $categoryCoverage = count($ticketCategoryTerms) === 0
+                    ? 0
+                    : count(array_intersect($ticketCategoryTerms, $categoryTerms)) / count($ticketCategoryTerms);
+                $score = (int) round(
+                    ($subjectCoverage * 55)
+                    + ($summaryCoverage * 20)
+                    + ($overallCoverage * 15)
+                    + ($categoryCoverage * 10),
+                );
+                $matchesTitle = count($sharedTitleTerms) >= 3 && $subjectCoverage >= 0.4;
+                $matchesContent = count($sharedTerms) >= 4 && $overallCoverage >= 0.5;
+                $matchesCategory = $categoryCoverage >= 0.75
+                    && count($sharedTerms) >= 3
+                    && $overallCoverage >= 0.35;
+
+                return [
+                    'article' => $article,
+                    'shared_terms' => $sharedTerms,
+                    'score' => $score,
+                    'subject_coverage' => $subjectCoverage,
+                    'category_coverage' => $categoryCoverage,
+                    'is_match' => $score >= 35 && ($matchesTitle || $matchesContent || $matchesCategory),
+                ];
+            });
+
+        return $matches
+            ->filter(fn (array $match): bool => $match['is_match'])
+            ->sort(fn (array $first, array $second): int => ($second['score'] <=> $first['score'])
+                ?: ($second['subject_coverage'] <=> $first['subject_coverage'])
+                ?: ($second['category_coverage'] <=> $first['category_coverage'])
+                ?: ($second['article']->id <=> $first['article']->id))
+            ->first();
+    }
+
+    /**
+     * @return Collection<int, KnowledgeArticle>
+     */
+    private function articleCandidates(): Collection
+    {
+        if ($this->articleCandidates === null) {
+            $this->articleCandidates = KnowledgeArticle::query()
+                ->get([
+                    'id',
+                    'title',
+                    'draft_title',
+                    'category',
+                    'draft_category',
+                    'summary',
+                    'draft_summary',
+                    'body',
+                    'draft_body',
+                ]);
+        }
+
+        return $this->articleCandidates;
+    }
+
+    /**
+     * @param  list<string>  $firstTerms
+     * @param  list<string>  $secondTerms
+     */
+    private function similarityScore(array $firstTerms, array $secondTerms): int
+    {
+        $sharedTerms = count(array_intersect($firstTerms, $secondTerms));
+        $shorterTermCount = min(count($firstTerms), count($secondTerms));
+        $unionTermCount = count(array_unique([...$firstTerms, ...$secondTerms]));
+
+        if ($sharedTerms === 0 || $shorterTermCount === 0 || $unionTermCount === 0) {
+            return 0;
+        }
+
+        $containment = $sharedTerms / $shorterTermCount;
+        $jaccard = $sharedTerms / $unionTermCount;
+
+        return (int) round((($containment * 0.65) + ($jaccard * 0.35)) * 100);
     }
 
     private function normalizedText(string $text): string
@@ -293,12 +397,34 @@ class KnowledgeArticleSuggestionGenerator
 
     private function terms(string $text): array
     {
-        $tokens = preg_split('/[^\pL\pN]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY);
+        $normalizedText = preg_replace('/\bwi[\s-]*fi\b/iu', 'wifi', $text) ?? $text;
+        $tokens = preg_split('/[^\pL\pN]+/u', mb_strtolower($normalizedText), -1, PREG_SPLIT_NO_EMPTY);
 
         return array_values(array_unique(array_filter(
-            $tokens ?: [],
+            array_map(fn (string $term): string => $this->normalizeTerm($term), $tokens ?: []),
             fn (string $term): bool => mb_strlen($term) > 2
                 && ! in_array($term, self::STOP_WORDS, true),
         )));
+    }
+
+    private function normalizeTerm(string $term): string
+    {
+        if (mb_strlen($term) > 4 && str_ends_with($term, 'ies')) {
+            return mb_substr($term, 0, -3).'y';
+        }
+
+        if (mb_strlen($term) > 4 && preg_match('/(?:sses|shes|ches|xes|zes)$/u', $term) === 1) {
+            return mb_substr($term, 0, -2);
+        }
+
+        if (
+            mb_strlen($term) > 3
+            && str_ends_with($term, 's')
+            && preg_match('/(?:ss|us|is)$/u', $term) !== 1
+        ) {
+            return mb_substr($term, 0, -1);
+        }
+
+        return $term;
     }
 }

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\ClientConductWarning;
 use App\Models\Category;
+use App\Models\ClientModeration;
 use App\Models\Department;
 use App\Models\KnowledgeArticle;
 use App\Models\Ticket;
@@ -76,6 +77,136 @@ class StaffWorkspaceFunctionalityTest extends TestCase
             ->assertOk()
             ->assertDontSee('Filter by triage status', false)
             ->assertDontSee('Routing: All', false);
+    }
+
+    public function test_staff_can_create_a_ticket_when_public_submission_is_paused(): void
+    {
+        Storage::fake('private');
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->put(route('admin.system-settings.ticket-submission.update'), [
+            'submission_enabled' => '0',
+            'submission_message' => 'Public ticket submission is paused.',
+        ])->assertRedirect(route('admin.system-settings'));
+
+        $department = Department::factory()->create();
+        $assignee = $this->createStaffUser(['department_id' => $department->id]);
+        $staff = $this->createStaffUser(['department_id' => $department->id]);
+        $category = Category::factory()->create([
+            'name' => 'Student portal access',
+            'description' => 'Student portal login and access issues.',
+            'classification_keywords' => 'portal, login',
+            'department_id' => $department->id,
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('staff.tickets.create'))
+            ->assertOk()
+            ->assertSee('Create a new ticket')
+            ->assertSee('Public intake hours and requester email verification do not apply.')
+            ->assertSee('<form class="lookup-form ticket-form" action="'.route('staff.tickets.store').'"', false);
+
+        $response = $this->post(route('staff.tickets.store'), [
+            'name' => 'Jamie Student',
+            'student_id' => '2023000001',
+            'email' => 'jamie.student@example.edu',
+            'phone' => '09171234567',
+            'subject' => 'Urgent student portal login issue',
+            'message' => 'I cannot access the student portal login page.',
+            'attachment' => [UploadedFile::fake()->create('portal-error.png', 20, 'image/png')],
+        ]);
+
+        $ticket = Ticket::query()->where('requester_email', 'jamie.student@example.edu')->firstOrFail();
+        $response->assertRedirect(route('staff.ticket-detail', $ticket));
+
+        $this->assertSame($department->id, $ticket->department_id);
+        $this->assertSame($category->id, $ticket->category_id);
+        $this->assertSame($assignee->id, $ticket->assigned_to_user_id);
+        $this->assertSame('Urgent', $ticket->priority);
+        $this->assertSame('Assigned', $ticket->status);
+        $this->assertNull($ticket->requester_email_verified_at);
+        $this->assertNull($ticket->requester_email_verification_token_hash);
+        $this->assertNotNull($ticket->resolution_due_at);
+        $this->assertMatchesRegularExpression('/^ED-\d{4}-\d{6}$/', $ticket->ticket_number);
+
+        $this->assertDatabaseHas('ticket_events', [
+            'ticket_id' => $ticket->id,
+            'actor_id' => $staff->id,
+            'event' => 'ticket_created',
+        ]);
+        $this->assertDatabaseHas('ticket_events', [
+            'ticket_id' => $ticket->id,
+            'event' => 'automated_triage',
+        ]);
+        $this->assertDatabaseHas('ticket_attachments', [
+            'ticket_id' => $ticket->id,
+            'uploaded_by' => $staff->id,
+            'original_name' => 'portal-error.png',
+        ]);
+        Storage::disk('private')->assertExists($ticket->attachments()->firstOrFail()->path);
+        $this->assertDatabaseHas('workspace_notifications', [
+            'user_id' => $staff->id,
+            'ticket_id' => $ticket->id,
+            'type' => 'new_ticket',
+        ]);
+        $this->assertDatabaseHas('workspace_notifications', [
+            'user_id' => $assignee->id,
+            'ticket_id' => $ticket->id,
+            'type' => 'assignment',
+        ]);
+    }
+
+    public function test_guests_and_requesters_cannot_access_the_staff_ticket_form(): void
+    {
+        $this->get(route('staff.tickets.create'))->assertRedirect(route('login'));
+        $this->post(route('staff.tickets.store'), [])->assertRedirect(route('login'));
+
+        $requester = User::factory()->create(['role' => 'requester']);
+
+        $this->actingAs($requester)->get(route('staff.tickets.create'))->assertForbidden();
+        $this->post(route('staff.tickets.store'), [])->assertForbidden();
+
+        $this->assertDatabaseCount('tickets', 0);
+    }
+
+    public function test_staff_ticket_form_rejects_missing_requester_and_issue_details(): void
+    {
+        $staff = $this->createStaffUser();
+
+        $this->actingAs($staff)
+            ->from(route('staff.tickets.create'))
+            ->post(route('staff.tickets.store'), [])
+            ->assertRedirect(route('staff.tickets.create'))
+            ->assertSessionHasErrors(['name', 'student_id', 'email', 'subject', 'message']);
+
+        $this->assertDatabaseCount('tickets', 0);
+    }
+
+    public function test_staff_cannot_create_a_ticket_for_a_blocked_email_and_uploads_are_cleaned_up(): void
+    {
+        Storage::fake('private');
+        $staff = $this->createStaffUser();
+        ClientModeration::query()->create([
+            'email' => 'blocked@example.edu',
+            'status' => 'blocked',
+            'reason' => 'Repeated abusive submissions.',
+            'acted_by_id' => $staff->id,
+        ]);
+
+        $this->actingAs($staff)
+            ->from(route('staff.tickets.create'))
+            ->post(route('staff.tickets.store'), [
+                'name' => 'Jamie Student',
+                'student_id' => '2023000001',
+                'email' => 'blocked@example.edu',
+                'subject' => 'Account access',
+                'message' => 'I cannot access my account.',
+                'attachment' => [UploadedFile::fake()->create('account.pdf', 20, 'application/pdf')],
+            ])
+            ->assertRedirect(route('staff.tickets.create'))
+            ->assertSessionHasErrors(['email']);
+
+        $this->assertDatabaseCount('tickets', 0);
+        $this->assertSame([], Storage::disk('private')->allFiles('ticket-attachments'));
     }
 
     public function test_department_admin_can_update_ticket_status_priority_and_assignee(): void
@@ -2217,9 +2348,8 @@ class StaffWorkspaceFunctionalityTest extends TestCase
         $this->actingAs($staff)
             ->get(route('staff.dashboard'))
             ->assertOk()
-            ->assertSee('data-notification-sound-toggle', false)
-            ->assertSee('data-updates-url="'.route('staff.notifications.updates').'"', false)
-            ->assertSee('data-latest-notification-id="'.$notification->id.'"', false);
+            ->assertDontSee('data-notification-sound-toggle', false)
+            ->assertDontSee('Enable sound');
 
         $this->actingAs($staff)
             ->getJson(route('staff.notifications.updates'))
