@@ -1241,6 +1241,42 @@ class TicketWorkflowTest extends TestCase
             ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
+    public function test_open_public_link_downloads_attachments_that_cannot_be_previewed(): void
+    {
+        Storage::fake('private');
+        $ticket = $this->createTicket();
+        Storage::disk('private')->put('ticket-attachments/supporting-document.docx', 'document contents');
+        $attachment = TicketAttachment::create([
+            'ticket_id' => $ticket->id,
+            'original_name' => 'supporting-document.docx',
+            'disk' => 'private',
+            'path' => 'ticket-attachments/supporting-document.docx',
+            'mime_type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'size_bytes' => 19,
+        ]);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('staff.ticket-detail', $ticket))
+            ->assertOk()
+            ->assertSee(
+                '/ticket-attachments/'.$attachment->id.'/public-download?expires=',
+                false,
+            )
+            ->assertDontSee(
+                '/ticket-attachments/'.$attachment->id.'/public-preview?expires=',
+                false,
+            );
+
+        $url = URL::temporarySignedRoute(
+            'ticket.attachments.public-download',
+            now()->addHour(),
+            ['attachment' => $attachment],
+        );
+
+        $this->get($url)->assertOk()->assertDownload('supporting-document.docx');
+    }
+
     public function test_signed_public_attachment_url_rejects_internal_note_attachment(): void
     {
         Storage::fake('private');
