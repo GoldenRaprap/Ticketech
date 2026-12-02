@@ -205,6 +205,9 @@ Route::prefix('admin')->name('admin.')->middleware(['audit.activity', 'admin'])-
         ->name('system-settings.operations-backup.run');
     Route::get('/system-settings/operations-backup/download', [AdminSystemSettingsController::class, 'downloadDatabaseBackup'])
         ->name('system-settings.operations-backup.download');
+    Route::get('/system-settings/operations-backups/{filename}/download', [AdminSystemSettingsController::class, 'downloadDatabaseBackupFile'])
+        ->where('filename', '[A-Za-z0-9._-]+')
+        ->name('system-settings.operations-backups.download');
     Route::get('/system-settings/application-log/download', [AdminSystemSettingsController::class, 'downloadApplicationLog'])
         ->name('system-settings.application-log.download');
     Route::post('/system-settings/failed-jobs/retry-all', [AdminSystemSettingsController::class, 'retryAllFailedJobs'])

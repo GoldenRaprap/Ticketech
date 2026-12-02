@@ -1577,6 +1577,16 @@ const initializeStaffSidebar = () => {
 		});
 	});
 
+	const updateSystemSettingsSidebarLink = () => {
+		document.querySelectorAll('[data-system-settings-link]').forEach((link) => {
+			const isActive = window.location.hash === `#${link.getAttribute('data-system-settings-link')}`;
+			link.classList.toggle('active', isActive);
+		});
+	};
+
+	updateSystemSettingsSidebarLink();
+	window.addEventListener('hashchange', updateSystemSettingsSidebarLink);
+
 	sidebarToggles.forEach((toggle) => {
 		toggle.addEventListener('click', () => {
 			if (mobileSidebar.matches) {

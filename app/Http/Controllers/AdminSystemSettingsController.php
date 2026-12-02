@@ -11,14 +11,17 @@ use App\Services\TicketResolutionSla;
 use App\Services\TicketRetentionPolicy;
 use App\Services\TicketSubmissionSettings;
 use App\Services\TurnstileVerifier;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
+use SplFileInfo;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AdminSystemSettingsController extends Controller
@@ -119,6 +122,22 @@ class AdminSystemSettingsController extends Controller
             'ticketRetentionLastRemoved' => $retentionPolicy->lastRemoved(),
             'operationsBackupLastRun' => $settings->get('operations.backup.last_run'),
             'operationsBackupLastFile' => $settings->get('operations.backup.last_file'),
+            'operationsBackupFiles' => collect(
+                is_dir(storage_path('app/backups'))
+                    ? File::files(storage_path('app/backups'))
+                    : [],
+            )
+                ->filter(fn (SplFileInfo $file): bool => preg_match('/\Aticketech-backup-[0-9-]+\.sql\z/', $file->getFilename()) === 1)
+                ->sortByDesc(fn (SplFileInfo $file): int => $file->getMTime())
+                ->values()
+                ->map(fn (SplFileInfo $file): array => [
+                    'filename' => $file->getFilename(),
+                    'size_bytes' => $file->getSize(),
+                    'created_at' => CarbonImmutable::createFromTimestamp(
+                        $file->getMTime(),
+                        config('app.display_timezone'),
+                    ),
+                ]),
             'failedJobs' => DB::table('failed_jobs')
                 ->select(['id', 'uuid', 'connection', 'queue', 'exception', 'failed_at'])
                 ->latest('failed_at')
@@ -363,7 +382,23 @@ class AdminSystemSettingsController extends Controller
             ->where('setting', 'operations.backup.last_file')
             ->value('value');
 
-        abort_if(! is_string($filename) || basename($filename) !== $filename, 404);
+        abort_if(! is_string($filename), 404);
+
+        return $this->downloadBackup($filename);
+    }
+
+    public function downloadDatabaseBackupFile(string $filename): BinaryFileResponse
+    {
+        return $this->downloadBackup($filename);
+    }
+
+    private function downloadBackup(string $filename): BinaryFileResponse
+    {
+        abort_if(
+            basename($filename) !== $filename
+                || preg_match('/\Aticketech-backup-[0-9-]+\.sql\z/', $filename) !== 1,
+            404,
+        );
 
         $path = storage_path('app/backups/'.$filename);
         abort_unless(is_file($path), 404);

@@ -102,7 +102,7 @@ class SystemOperationsHealth
         $directory = storage_path('app/backups');
         File::ensureDirectoryExists($directory);
 
-        $filename = 'ticketech-backup-'.now()->format('Y-m-d-His').'.sql';
+        $filename = 'ticketech-backup-'.now()->format('Y-m-d-His-u').'.sql';
         $path = $directory.DIRECTORY_SEPARATOR.$filename;
         $command = [
             'mysqldump',

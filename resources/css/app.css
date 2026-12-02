@@ -3184,7 +3184,7 @@ img, svg { display: block; max-width: 100%; }
     align-items: center;
     padding: 5px 12px 5px 42px;
     color: rgba(255,255,255,0.72);
-    font-size: 0.76rem;
+    font-size: 0.82rem;
     font-weight: 550;
     text-decoration: none;
 }
@@ -10886,10 +10886,123 @@ img, svg { display: block; max-width: 100%; }
     margin: 0;
 }
 
+.admin-operations-backup-actions {
+    display: flex;
+    align-items: stretch;
+    justify-content: flex-end;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.admin-operations-backup-actions > .admin-console-button,
+.admin-operations-backup-actions form,
+.admin-operations-backup-actions form .admin-console-button {
+    width: 215px;
+}
+
 .admin-operations-backup-row .admin-console-button {
     min-width: 215px;
     min-height: 42px;
     white-space: nowrap;
+}
+
+.admin-failed-jobs {
+    padding-top: 18px;
+}
+
+.admin-failed-jobs > .admin-console-card-heading {
+    margin-bottom: 12px;
+}
+
+.admin-failed-jobs > p {
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid #edf1f5;
+    border-radius: 10px;
+    background: #fbfcfd;
+    color: #7b8d9d;
+    font-size: 0.76rem;
+}
+
+.admin-failed-job-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.admin-failed-job-actions form {
+    margin: 0;
+}
+
+.admin-failed-jobs .admin-table-wrap {
+    margin-top: 10px;
+}
+
+.admin-failed-jobs td form {
+    display: inline-block;
+    margin: 0 4px 4px 0;
+}
+
+.admin-backup-history {
+    padding: 18px 0 4px;
+    border-bottom: 1px solid #edf1f5;
+}
+
+.admin-backup-history .admin-console-card-heading {
+    margin-bottom: 12px;
+}
+
+.admin-backup-history-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.admin-backup-history-list li {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 10px 12px;
+    border: 1px solid #e8eef3;
+    border-radius: 10px;
+    background: #fbfcfd;
+}
+
+.admin-backup-history-list li > div {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+}
+
+.admin-backup-history-list strong {
+    color: #35516c;
+    font-size: 0.75rem;
+}
+
+.admin-backup-history-list small {
+    overflow-wrap: anywhere;
+    color: #8291a0;
+    font-size: 0.68rem;
+}
+
+.admin-backup-history-list .admin-console-button {
+    min-height: 36px;
+    flex: 0 0 auto;
+}
+
+.admin-backup-history-empty {
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid #edf1f5;
+    border-radius: 10px;
+    background: #fbfcfd;
+    color: #7b8d9d;
+    font-size: 0.76rem;
 }
 
 .admin-operations-report-form {
@@ -11717,6 +11830,15 @@ img, svg { display: block; max-width: 100%; }
     }
     .admin-operations-backup-row {
         align-items: stretch;
+    }
+    .admin-operations-backup-actions {
+        align-items: stretch;
+        width: 100%;
+    }
+    .admin-operations-backup-actions > .admin-console-button,
+    .admin-operations-backup-actions form,
+    .admin-operations-backup-actions form .admin-console-button {
+        width: 100%;
     }
     .admin-operations-backup-row form,
     .admin-operations-backup-row .admin-console-button,

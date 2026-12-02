@@ -82,6 +82,36 @@ class AdminDashboardTest extends TestCase
         }
     }
 
+    public function test_admin_can_view_and_download_multiple_database_backups(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $backupDirectory = storage_path('app/backups');
+        $backupFilename = 'ticketech-backup-2026-12-02-'.preg_replace('/\D/', '', (string) Str::uuid()).'.sql';
+        $backupPath = $backupDirectory.DIRECTORY_SEPARATOR.$backupFilename;
+
+        if (! is_dir($backupDirectory)) {
+            mkdir($backupDirectory, 0755, true);
+        }
+        file_put_contents($backupPath, 'backup snapshot');
+
+        try {
+            $this->actingAs($admin)
+                ->get(route('admin.system-settings'))
+                ->assertOk()
+                ->assertSee('Backup history')
+                ->assertSee($backupFilename)
+                ->assertSee(route('admin.system-settings.operations-backups.download', ['filename' => $backupFilename]), false);
+
+            $this->get(route('admin.system-settings.operations-backups.download', ['filename' => $backupFilename]))
+                ->assertOk()
+                ->assertDownload($backupFilename);
+        } finally {
+            if (is_file($backupPath)) {
+                unlink($backupPath);
+            }
+        }
+    }
+
     public function test_admin_can_clear_a_failed_job(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

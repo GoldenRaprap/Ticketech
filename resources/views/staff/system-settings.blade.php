@@ -491,15 +491,34 @@
                             No backup has been created from Ticketech.
                         @endif
                     </p>
-                    <div>
-                        @if ($operationsBackupLastFile && is_file(storage_path('app/backups/'.basename($operationsBackupLastFile))))
-                            <a class="admin-console-button admin-console-button--export" href="{{ route('admin.system-settings.operations-backup.download') }}">Download backup</a>
-                        @endif
+                    <div class="admin-operations-backup-actions">
                         <form action="{{ route('admin.system-settings.operations-backup.run') }}" method="post" onsubmit="return confirm('Create a database backup now?');">
                             @csrf
                             <button class="admin-console-button" type="submit">Create database backup now</button>
                         </form>
                     </div>
+                </div>
+
+                <div class="admin-backup-history">
+                    <header class="admin-console-card-heading">
+                        <div><span class="admin-page-eyebrow">BACKUP ARCHIVE</span><h2>Backup history</h2><p>Download a previous database snapshot.</p></div>
+                        <span class="admin-readonly-badge">{{ $operationsBackupFiles->count() }} backup(s)</span>
+                    </header>
+                    @if ($operationsBackupFiles->isNotEmpty())
+                        <ul class="admin-backup-history-list">
+                            @foreach ($operationsBackupFiles as $backupFile)
+                                <li>
+                                    <div>
+                                        <strong>{{ $backupFile['created_at']->format('M j, Y g:i A') }}</strong>
+                                        <small>{{ $backupFile['filename'] }} · {{ number_format($backupFile['size_bytes'] / 1048576, 1) }} MB</small>
+                                    </div>
+                                    <a class="admin-console-button admin-console-button--export" href="{{ route('admin.system-settings.operations-backups.download', ['filename' => $backupFile['filename']]) }}">Download</a>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <p class="admin-backup-history-empty">No database backups are available yet.</p>
+                    @endif
                 </div>
 
                 <div id="failed-queue-jobs" class="admin-failed-jobs">
