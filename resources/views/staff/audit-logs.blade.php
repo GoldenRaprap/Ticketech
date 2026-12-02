@@ -24,14 +24,17 @@
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" stroke-width="1.7"/><path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
                 <input name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Search activity, target, or route" aria-label="Search activity">
             </label>
-            <label class="admin-filter-field">
-                <span class="visually-hidden">Filter from date</span>
-                <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" aria-label="Filter from date">
-            </label>
-            <label class="admin-filter-field">
-                <span class="visually-hidden">Filter to date</span>
-                <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" aria-label="Filter to date">
-            </label>
+            <fieldset class="admin-audit-date-range">
+                <legend>Date range</legend>
+                <label class="admin-filter-field">
+                    <span>Start date</span>
+                    <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}">
+                </label>
+                <label class="admin-filter-field">
+                    <span>End date</span>
+                    <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}">
+                </label>
+            </fieldset>
             <label class="admin-filter-field">
                 <span class="visually-hidden">Filter by user</span>
                 <select name="actor" aria-label="Filter by user">

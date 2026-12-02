@@ -38,6 +38,17 @@ class AdminDashboardTest extends TestCase
             });
     }
 
+    public function test_admin_can_review_failed_sign_ins_from_operations_health(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Review failed sign-ins in Audit Logs')
+            ->assertSee(route('admin.audit-logs', ['event' => 'login_failed']), false);
+    }
+
     private function createTicket(string $ticketNumber, string $requesterEmail): Ticket
     {
         return Ticket::create([

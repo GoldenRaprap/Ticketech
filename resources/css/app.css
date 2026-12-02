@@ -8595,6 +8595,21 @@ img, svg { display: block; max-width: 100%; }
     line-height: 1.35;
 }
 
+.admin-security-audit-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 10px;
+    color: #245b86;
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+
+.admin-security-audit-link:hover {
+    color: #173d79;
+    text-decoration: underline;
+}
+
 .admin-management-layout {
     display: grid;
     grid-template-columns: minmax(0, 1.7fr) minmax(230px, 0.8fr);
@@ -9393,6 +9408,41 @@ img, svg { display: block; max-width: 100%; }
 
 .admin-filter-field {
     flex: 0 1 155px;
+}
+
+.admin-audit-date-range {
+    display: grid;
+    flex: 1 1 330px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 8px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.admin-audit-date-range legend {
+    grid-column: 1 / -1;
+    padding: 0;
+    color: #5f7284;
+    font-size: 0.66rem;
+    font-weight: 650;
+    line-height: 1.2;
+}
+
+.admin-audit-date-range .admin-filter-field {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 0 8px;
+}
+
+.admin-audit-date-range .admin-filter-field span {
+    flex: 0 0 auto;
+    color: #78899b;
+    font-size: 0.66rem;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
 .admin-console-button {
@@ -11650,6 +11700,7 @@ img, svg { display: block; max-width: 100%; }
     .admin-console-toolbar { align-items: stretch; }
     .admin-search-field,
     .admin-filter-field { flex-basis: 100%; }
+    .admin-audit-date-range { flex-basis: 100%; grid-template-columns: minmax(0, 1fr); }
     .admin-console-button--export { width: 100%; margin-left: 0; }
     .admin-policy-note { align-items: flex-start; flex-wrap: wrap; }
     .admin-policy-note .admin-readonly-badge { margin-left: 40px; }

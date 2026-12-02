@@ -30,37 +30,6 @@
         </article>
     </section>
 
-    <section class="panel admin-operations-health" aria-label="Operations health">
-        <div class="panel-header-row">
-            <div>
-                <p class="admin-eyebrow">MAINTENANCE AND RELIABILITY</p>
-                <h2>Operations health</h2>
-            </div>
-        </div>
-        <div class="admin-stat-grid">
-            <article class="stat-card stat-card--dashboard">
-                <div class="stat-head"><span>Database</span><span class="mini-indicator">{{ $operationsHealth['database']['healthy'] ? '✓' : '!' }}</span></div>
-                <strong class="operations-health-value">{{ $operationsHealth['database']['healthy'] ? 'Healthy' : 'Needs attention' }}</strong>
-                <small>{{ $operationsHealth['database']['pending_migrations'] }} pending migration(s)</small>
-            </article>
-            <article class="stat-card stat-card--dashboard">
-                <div class="stat-head"><span>Queue</span><span class="mini-indicator">◷</span></div>
-                <strong class="operations-health-value"><span>{{ $operationsHealth['queue']['pending'] }}</span> pending</strong>
-                <small>{{ $operationsHealth['queue']['failed'] }} failed job(s)</small>
-            </article>
-            <article class="stat-card stat-card--dashboard">
-                <div class="stat-head"><span>Application log</span><span class="mini-indicator">▦</span></div>
-                <strong class="operations-health-value"><span>{{ $operationsHealth['log']['recent_errors'] }}</span> errors</strong>
-                <small>{{ round($operationsHealth['log']['size_bytes'] / 1048576, 1) }} MB log size</small>
-            </article>
-            <article class="stat-card stat-card--dashboard">
-                <div class="stat-head"><span>Security (24h)</span><span class="mini-indicator">⚑</span></div>
-                <strong class="operations-health-value"><span>{{ $operationsHealth['security']['failed_logins_24h'] }}</span> failed sign-ins</strong>
-                <small>{{ $operationsHealth['security']['security_changes_24h'] }} access or security change(s)</small>
-            </article>
-        </div>
-    </section>
-
     <div class="admin-management-layout">
         <section class="panel admin-controls-panel">
             <div class="panel-header-row">
@@ -106,5 +75,37 @@
             <a class="admin-operations-link" href="{{ route('staff.reports') }}">View service reports <span>→</span></a>
         </aside>
     </div>
+
+    <section class="panel admin-operations-health" aria-label="Operations health">
+        <div class="panel-header-row">
+            <div>
+                <p class="admin-eyebrow">MAINTENANCE AND RELIABILITY</p>
+                <h2>Operations health</h2>
+            </div>
+        </div>
+        <div class="admin-stat-grid">
+            <article class="stat-card stat-card--dashboard">
+                <div class="stat-head"><span>Database</span><span class="mini-indicator">{{ $operationsHealth['database']['healthy'] ? '✓' : '!' }}</span></div>
+                <strong class="operations-health-value">{{ $operationsHealth['database']['healthy'] ? 'Healthy' : 'Needs attention' }}</strong>
+                <small>{{ $operationsHealth['database']['pending_migrations'] }} pending migration(s)</small>
+            </article>
+            <article class="stat-card stat-card--dashboard">
+                <div class="stat-head"><span>Queue</span><span class="mini-indicator">◷</span></div>
+                <strong class="operations-health-value"><span>{{ $operationsHealth['queue']['pending'] }}</span> pending</strong>
+                <small>{{ $operationsHealth['queue']['failed'] }} failed job(s)</small>
+            </article>
+            <article class="stat-card stat-card--dashboard">
+                <div class="stat-head"><span>Application log</span><span class="mini-indicator">▦</span></div>
+                <strong class="operations-health-value"><span>{{ $operationsHealth['log']['recent_errors'] }}</span> errors</strong>
+                <small>{{ round($operationsHealth['log']['size_bytes'] / 1048576, 1) }} MB log size</small>
+            </article>
+            <article class="stat-card stat-card--dashboard">
+                <div class="stat-head"><span>Security (24h)</span><span class="mini-indicator">⚑</span></div>
+                <strong class="operations-health-value"><span>{{ $operationsHealth['security']['failed_logins_24h'] }}</span> failed sign-ins</strong>
+                <small>{{ $operationsHealth['security']['security_changes_24h'] }} access or security change(s)</small>
+                <a class="admin-security-audit-link" href="{{ route('admin.audit-logs', ['event' => 'login_failed']) }}">Review failed sign-ins in Audit Logs <span aria-hidden="true">→</span></a>
+            </article>
+        </div>
+    </section>
 </div>
 @endsection
