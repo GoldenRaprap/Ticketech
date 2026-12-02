@@ -133,6 +133,34 @@ class TicketWorkflowTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_ticket_submission_rate_limit_allows_distinct_requesters_sharing_an_ip(): void
+    {
+        for ($index = 1; $index <= 11; $index++) {
+            $this->from(route('ticket.create'))
+                ->post(route('ticket.store'), [
+                    'email' => "requester{$index}@example.edu",
+                ])
+                ->assertRedirect(route('ticket.create'))
+                ->assertSessionHasErrors('name');
+        }
+
+        for ($attempt = 1; $attempt <= 10; $attempt++) {
+            $this->from(route('ticket.create'))
+                ->post(route('ticket.store'), [
+                    'email' => 'repeated-requester@example.edu',
+                ])
+                ->assertRedirect(route('ticket.create'));
+        }
+
+        $this->from(route('ticket.create'))
+            ->post(route('ticket.store'), [
+                'email' => 'repeated-requester@example.edu',
+            ])
+            ->assertTooManyRequests();
+
+        $this->assertDatabaseCount('pending_ticket_submissions', 0);
+    }
+
     public function test_ticket_submission_creates_a_pending_request_after_turnstile_verification(): void
     {
         config()->set('services.turnstile.site_key', 'test-site-key');

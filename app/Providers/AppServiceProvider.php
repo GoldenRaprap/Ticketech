@@ -7,9 +7,13 @@ use App\Models\TicketMisuseReport;
 use App\Models\User;
 use App\Models\WorkspaceNotification;
 use App\Policies\UserPolicy;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Illuminate\View\View as ViewInstance;
 
 class AppServiceProvider extends ServiceProvider
@@ -27,6 +31,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('ticket-submission', function (Request $request): array {
+            $email = $request->input('email');
+            $email = is_string($email) ? Str::lower(trim($email)) : '';
+            $ipAddress = $request->ip() ?? 'unknown';
+
+            return [
+                Limit::perMinute(60)->by($ipAddress),
+                Limit::perMinute(10)->by($ipAddress.'|'.$email),
+            ];
+        });
+
         View::composer('partials.staff-sidebar', function (ViewInstance $view): void {
             $user = auth()->user();
             $unreadNotificationCount = $user === null

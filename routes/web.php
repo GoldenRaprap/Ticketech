@@ -69,7 +69,7 @@ Route::get('/reset-password/{token}', [PasswordResetController::class, 'edit'])-
 Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:5,1')->name('password.update');
 Route::get('/create-ticket', [TicketController::class, 'create'])->name('ticket.create');
 Route::post('/create-ticket', [TicketController::class, 'store'])
-    ->middleware(['ticket-submission-open', 'throttle:10,1'])
+    ->middleware(['ticket-submission-open', 'throttle:ticket-submission'])
     ->name('ticket.store');
 Route::get('/ticket-submitted', [TicketController::class, 'submitted'])->name('ticket.submitted');
 Route::get('/ticket-email/confirm/{submission}/{token}', [TicketController::class, 'confirmPendingEmail'])
