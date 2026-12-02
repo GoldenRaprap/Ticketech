@@ -11,9 +11,21 @@ class SlaSettings
 
     private const BUSINESS_HOURS_CLOSING_SETTING = 'sla.business_hours.closing_time';
 
+    private const HOLIDAYS_SETTING = 'sla.business_holidays';
+
+    private const RESCUE_POLICY_SETTING = 'sla.rescue_policy';
+
     private const DEFAULT_BUSINESS_HOURS = [
         'opening_time' => '09:00',
         'closing_time' => '17:00',
+    ];
+
+    private const DEFAULT_RESCUE_POLICY = [
+        'minimum_risk_score' => 60,
+        'deadline_window_minutes' => 120,
+        'staff_inactivity_minutes' => 60,
+        'high_workload_ticket_count' => 5,
+        'escalation_minutes' => 30,
     ];
 
     /**
@@ -156,6 +168,100 @@ class SlaSettings
                 );
             }
         });
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function holidays(): array
+    {
+        $stored = DB::table('system_settings')
+            ->where('setting', self::HOLIDAYS_SETTING)
+            ->value('value');
+
+        if (! is_string($stored) || trim($stored) === '') {
+            return [];
+        }
+
+        $decoded = json_decode($stored, true);
+
+        if (! is_array($decoded)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            array_map(
+                fn (mixed $date): ?string => is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) === 1
+                    ? $date
+                    : null,
+                $decoded,
+            ),
+        ));
+    }
+
+    /**
+     * @param  list<string>  $holidays
+     */
+    public function updateHolidays(array $holidays): void
+    {
+        $normalized = array_values(array_unique(array_filter(
+            $holidays,
+            fn (string $date): bool => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) === 1,
+        )));
+        sort($normalized);
+
+        DB::table('system_settings')->updateOrInsert(
+            ['setting' => self::HOLIDAYS_SETTING],
+            ['value' => json_encode($normalized, JSON_THROW_ON_ERROR), 'created_at' => now(), 'updated_at' => now()],
+        );
+    }
+
+    /**
+     * @return array{
+     *     minimum_risk_score: int,
+     *     deadline_window_minutes: int,
+     *     staff_inactivity_minutes: int,
+     *     high_workload_ticket_count: int,
+     *     escalation_minutes: int
+     * }
+     */
+    public function rescuePolicy(): array
+    {
+        $stored = DB::table('system_settings')
+            ->where('setting', self::RESCUE_POLICY_SETTING)
+            ->value('value');
+        $policy = self::DEFAULT_RESCUE_POLICY;
+
+        if (is_string($stored) && trim($stored) !== '') {
+            $decoded = json_decode($stored, true);
+
+            if (is_array($decoded)) {
+                foreach ($policy as $key => $default) {
+                    if (isset($decoded[$key]) && is_numeric($decoded[$key])) {
+                        $policy[$key] = (int) $decoded[$key];
+                    }
+                }
+            }
+        }
+
+        return $policy;
+    }
+
+    /**
+     * @param  array{
+     *     minimum_risk_score: int,
+     *     deadline_window_minutes: int,
+     *     staff_inactivity_minutes: int,
+     *     high_workload_ticket_count: int,
+     *     escalation_minutes: int
+     * }  $policy
+     */
+    public function updateRescuePolicy(array $policy): void
+    {
+        DB::table('system_settings')->updateOrInsert(
+            ['setting' => self::RESCUE_POLICY_SETTING],
+            ['value' => json_encode($policy, JSON_THROW_ON_ERROR), 'created_at' => now(), 'updated_at' => now()],
+        );
     }
 
     /**

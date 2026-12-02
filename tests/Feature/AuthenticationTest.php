@@ -104,6 +104,7 @@ class AuthenticationTest extends TestCase
         $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk();
         $this->actingAs($admin)->get(route('admin.users'))->assertOk()
             ->assertSee('admin-console-page', false)
+            ->assertSeeInOrder(['Role permission matrix', 'Add staff accounts'])
             ->assertSee('Add staff accounts')
             ->assertSee('<a class="sidebar-dropdown-page-link" href="'.route('admin.users').'" title="User Access">', false)
             ->assertSee('aria-expanded="true" data-sidebar-dropdown-toggle', false);
@@ -136,6 +137,8 @@ class AuthenticationTest extends TestCase
             ->assertSee('Priority')
             ->assertSee('Email Delivery')
             ->assertSee('Bot Protection')
+            ->assertSee('Ticket Retention')
+            ->assertSee('Operations &amp; Maintenance', false)
             ->assertSee('Service Hours')
             ->assertSee('Availability')
             ->assertSee('New Tickets')
@@ -144,6 +147,8 @@ class AuthenticationTest extends TestCase
             ->assertSee('<a class="sidebar-dropdown-page-link" href="'.route('admin.users').'" title="User Access">', false)
             ->assertSee('<a class="sidebar-dropdown-page-link" href="'.route('admin.sla-settings').'" title="Tools">', false)
             ->assertSee('<a class="sidebar-dropdown-page-link" href="'.route('admin.system-settings').'" title="System Settings">', false)
+            ->assertSee('href="'.route('admin.system-settings').'#ticket-retention"', false)
+            ->assertSee('href="'.route('admin.system-settings').'#operations-maintenance"', false)
             ->assertSee('<button class="sidebar-dropdown-toggle" type="button" aria-label="Toggle User Access submenu" aria-controls="user-access-submenu" aria-expanded="false" data-sidebar-dropdown-toggle>', false);
     }
 

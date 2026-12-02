@@ -31,6 +31,9 @@ class TicketResolutionSla
      */
     private ?array $businessHours = null;
 
+    /** @var list<string>|null */
+    private ?array $holidays = null;
+
     public function __construct(private SlaSettings $slaSettings) {}
 
     public function refresh(Ticket $ticket, ?CarbonInterface $cycleStart = null): void
@@ -113,7 +116,7 @@ class TicketResolutionSla
         $day = $start->startOfDay();
 
         while ($day->lessThanOrEqualTo($end)) {
-            if ($day->isWeekday()) {
+            if ($this->isBusinessDay($day)) {
                 $businessStart = $this->atBusinessTime($day, $businessHours['opening_time']);
                 $businessEnd = $this->atBusinessTime($day, $businessHours['closing_time']);
                 $segmentStart = $start->greaterThan($businessStart) ? $start : $businessStart;
@@ -206,7 +209,7 @@ class TicketResolutionSla
             $businessStart = $this->atBusinessTime($cursor, $businessHours['opening_time']);
             $businessEnd = $this->atBusinessTime($cursor, $businessHours['closing_time']);
 
-            if ($cursor->isWeekend() || $cursor->greaterThanOrEqualTo($businessEnd)) {
+            if (! $this->isBusinessDay($cursor) || $cursor->greaterThanOrEqualTo($businessEnd)) {
                 $cursor = $cursor->addDay()->startOfDay();
 
                 continue;
@@ -227,6 +230,18 @@ class TicketResolutionSla
         [$hours, $minutes] = array_map('intval', explode(':', $time));
 
         return $date->setTime($hours, $minutes);
+    }
+
+    private function isHoliday(CarbonImmutable $date): bool
+    {
+        $this->holidays ??= $this->slaSettings->holidays();
+
+        return in_array($date->format('Y-m-d'), $this->holidays, true);
+    }
+
+    private function isBusinessDay(CarbonImmutable $date): bool
+    {
+        return $date->isWeekday() && ! $this->isHoliday($date);
     }
 
     /**

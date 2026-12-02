@@ -223,6 +223,7 @@
                                     'ticket' => $ticket,
                                     'lookupTicketNumber' => $lookupTicketNumber,
                                     'lookupEmail' => $lookupEmail,
+                                    'publicShareable' => true,
                                 ])
                             </div>
                         </article>
@@ -252,6 +253,7 @@
                                         'ticket' => $ticket,
                                         'lookupTicketNumber' => $lookupTicketNumber,
                                         'lookupEmail' => $lookupEmail,
+                                        'publicShareable' => true,
                                     ])
                                 </div>
                             </article>

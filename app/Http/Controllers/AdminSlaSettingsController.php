@@ -28,6 +28,7 @@ class AdminSlaSettingsController extends Controller
 
         return view('staff.sla-settings', [
             'targets' => $slaSettings->targets(),
+            'rescuePolicy' => $slaSettings->rescuePolicy(),
             'priorityKeywords' => $priorityKeywords,
             'priorityRecommendations' => $priorityRecommendations->recommendations($priorityKeywords),
             'categoryRecommendations' => $categoryRecommendations->recommendations(),
@@ -72,6 +73,31 @@ class AdminSlaSettingsController extends Controller
         );
 
         return to_route('admin.sla-settings')->with('status', 'Service targets updated.');
+    }
+
+    public function updateRescuePolicy(
+        Request $request,
+        SlaSettings $slaSettings,
+        AuditActivityLogger $auditLogger,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'minimum_risk_score' => ['required', 'integer', 'between:1,100'],
+            'deadline_window_minutes' => ['required', 'integer', 'between:1,10080'],
+            'staff_inactivity_minutes' => ['required', 'integer', 'between:1,10080'],
+            'high_workload_ticket_count' => ['required', 'integer', 'between:1,100'],
+            'escalation_minutes' => ['required', 'integer', 'between:1,10080'],
+        ]);
+
+        $policy = array_map('intval', $validated);
+        $slaSettings->updateRescuePolicy($policy);
+        $auditLogger->record(
+            $request,
+            'sla_rescue_policy_updated',
+            'Updated SLA rescue and escalation rules.',
+            properties: ['rescue_policy' => $policy],
+        );
+
+        return to_route('admin.sla-settings')->with('status', 'SLA rescue policy updated.');
     }
 
     public function updatePriorityKeywords(

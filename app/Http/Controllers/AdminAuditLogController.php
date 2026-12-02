@@ -30,6 +30,11 @@ class AdminAuditLogController extends Controller
         return view('staff.audit-logs', [
             'events' => $events,
             'filters' => $filters,
+            'eventTypes' => TicketEvent::query()
+                ->whereNotNull('event')
+                ->distinct()
+                ->orderBy('event')
+                ->pluck('event'),
             'actors' => User::query()
                 ->whereIn('id', TicketEvent::query()->whereNotNull('actor_id')->select('actor_id')->distinct())
                 ->orderBy('name')
@@ -147,19 +152,23 @@ class AdminAuditLogController extends Controller
     }
 
     /**
-     * @return array{search?: string, date?: string, actor?: int}
+     * @return array{search?: string, date?: string, date_from?: string, date_to?: string, actor?: int, event?: string, outcome?: string}
      */
     private function validatedFilters(Request $request): array
     {
         return $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'date' => ['nullable', 'date_format:Y-m-d'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             'actor' => ['nullable', 'integer', 'exists:users,id'],
+            'event' => ['nullable', 'string', 'max:100'],
+            'outcome' => ['nullable', 'in:completed,redirected,failed,exception'],
         ]);
     }
 
     /**
-     * @param  array{search?: string, date?: string, actor?: int}  $filters
+     * @param  array{search?: string, date?: string, date_from?: string, date_to?: string, actor?: int, event?: string, outcome?: string}  $filters
      * @return Builder<TicketEvent>
      */
     private function eventsQuery(array $filters): Builder
@@ -188,7 +197,19 @@ class AdminAuditLogController extends Controller
                 $query->where('created_at', '>=', $start)
                     ->where('created_at', '<', $end);
             })
+            ->when($filters['date_from'] ?? null, function ($query, string $date): void {
+                $timezone = config('app.display_timezone');
+                $start = CarbonImmutable::parse($date, $timezone)->startOfDay()->utc();
+                $query->where('created_at', '>=', $start);
+            })
+            ->when($filters['date_to'] ?? null, function ($query, string $date): void {
+                $timezone = config('app.display_timezone');
+                $end = CarbonImmutable::parse($date, $timezone)->addDay()->startOfDay()->utc();
+                $query->where('created_at', '<', $end);
+            })
             ->when($filters['actor'] ?? null, fn ($query, int $actorId) => $query->where('actor_id', $actorId))
+            ->when($filters['event'] ?? null, fn ($query, string $event) => $query->where('event', $event))
+            ->when($filters['outcome'] ?? null, fn ($query, string $outcome) => $query->whereJsonContains('properties->outcome', $outcome))
             ->latest();
     }
 

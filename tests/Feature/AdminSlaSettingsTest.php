@@ -121,6 +121,32 @@ class AdminSlaSettingsTest extends TestCase
             ->assertSee('data-category-active="false"', false);
     }
 
+    public function test_admin_can_update_sla_rescue_policy(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->put(route('admin.sla-settings.rescue-policy.update'), [
+                'minimum_risk_score' => 75,
+                'deadline_window_minutes' => 90,
+                'staff_inactivity_minutes' => 45,
+                'high_workload_ticket_count' => 3,
+                'escalation_minutes' => 20,
+            ])
+            ->assertRedirect(route('admin.sla-settings'))
+            ->assertSessionHas('status', 'SLA rescue policy updated.');
+
+        $this->assertDatabaseHas('system_settings', [
+            'setting' => 'sla.rescue_policy',
+            'value' => '{"minimum_risk_score":75,"deadline_window_minutes":90,"staff_inactivity_minutes":45,"high_workload_ticket_count":3,"escalation_minutes":20}',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.sla-settings'))
+            ->assertOk()
+            ->assertSee('value="75"', false);
+    }
+
     public function test_admin_can_update_sla_targets_and_see_saved_values(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

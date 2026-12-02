@@ -7,6 +7,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WorkspaceNotification;
 use App\Services\SlaSettings;
+use App\Services\TicketNotificationRecipients;
 use App\Services\TicketResolutionSla;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,6 +16,53 @@ use Tests\TestCase;
 class TicketResolutionSlaTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_first_response_warning_and_overdue_notifications_are_sent(): void
+    {
+        $this->setUrgentResolutionTarget(1, 'business_hour');
+        $assignee = User::factory()->create(['role' => 'staff']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->travelTo('2026-11-02 01:00:00 UTC');
+        $ticket = $this->createTicket($assignee->id, 'Urgent');
+        $this->assertSame(
+            '2026-11-02 01:48:00',
+            app(TicketResolutionSla::class)
+                ->deadlineAfterBusinessMinutes(
+                    $ticket->created_at,
+                    (int) ceil(app(TicketResolutionSla::class)->targetBusinessMinutes('Urgent', 'first_response') * 80 / 100),
+                )
+                ->format('Y-m-d H:i:s'),
+        );
+        $this->assertSame(2, app(TicketNotificationRecipients::class)->forTicket($ticket)->count());
+
+        $this->travelTo('2026-11-02 01:47:00 UTC');
+        $this->artisan('tickets:send-resolution-sla-alerts')->assertSuccessful();
+        $this->assertDatabaseMissing('workspace_notifications', [
+            'ticket_id' => $ticket->id,
+            'type' => 'sla_first_response_warning',
+        ]);
+
+        $this->travelTo('2026-11-02 01:48:00 UTC');
+        $this->artisan('tickets:send-resolution-sla-alerts')->assertSuccessful();
+        $this->assertDatabaseHas('workspace_notifications', [
+            'ticket_id' => $ticket->id,
+            'user_id' => $assignee->id,
+            'type' => 'sla_first_response_warning',
+        ]);
+        $this->assertDatabaseHas('workspace_notifications', [
+            'ticket_id' => $ticket->id,
+            'user_id' => $admin->id,
+            'type' => 'sla_first_response_warning',
+        ]);
+
+        $this->travelTo('2026-11-02 02:00:00 UTC');
+        $this->artisan('tickets:send-resolution-sla-alerts')->assertSuccessful();
+        $this->assertDatabaseHas('workspace_notifications', [
+            'ticket_id' => $ticket->id,
+            'user_id' => $assignee->id,
+            'type' => 'sla_first_response_overdue',
+        ]);
+    }
 
     public function test_resolution_warning_is_sent_once_to_the_assignee_and_admins_at_eighty_percent(): void
     {
@@ -279,7 +327,7 @@ class TicketResolutionSlaTest extends TestCase
         ]);
     }
 
-    public function test_ticket_queue_sorts_active_sla_risks_first_and_completed_tickets_last(): void
+    public function test_ticket_queue_sorts_active_sla_risks_first_and_completed_tickets_by_resolution_time(): void
     {
         $staff = User::factory()->create(['role' => 'staff']);
         $overdue = $this->createTicket($staff->id, 'Low', 'New');
@@ -287,7 +335,7 @@ class TicketResolutionSlaTest extends TestCase
         $urgentHealthy = $this->createTicket($staff->id, 'Urgent', 'In Progress');
         $waiting = $this->createTicket($staff->id, 'Urgent', 'On Hold');
         $resolved = $this->createTicket($staff->id, 'Urgent', 'Resolved');
-        $resolvedOnTime = $this->createTicket($staff->id, 'Urgent', 'Closed');
+        $resolvedOnTime = $this->createTicket($staff->id, 'Low', 'Closed');
 
         $overdue->forceFill([
             'resolution_warning_at' => now()->subHour(),
@@ -308,14 +356,14 @@ class TicketResolutionSlaTest extends TestCase
         ])->save();
         $resolved->forceFill([
             'resolution_warning_at' => now()->subHour(),
-            'resolution_due_at' => now()->subMinute(),
-            'resolved_at' => now(),
-            'last_resolved_at' => now(),
+            'resolution_due_at' => now()->subHour(),
+            'resolved_at' => now()->subMinutes(30),
+            'last_resolved_at' => now()->subMinutes(30),
         ])->save();
         $resolvedOnTime->forceFill([
             'resolution_due_at' => now()->addHour(),
-            'resolved_at' => now(),
-            'last_resolved_at' => now(),
+            'resolved_at' => now()->subMinutes(10),
+            'last_resolved_at' => now()->subMinutes(10),
         ])->save();
 
         $this->actingAs($staff->fresh())
@@ -326,8 +374,8 @@ class TicketResolutionSlaTest extends TestCase
                 $approaching->ticket_number,
                 $urgentHealthy->ticket_number,
                 $waiting->ticket_number,
-                $resolved->ticket_number,
                 $resolvedOnTime->ticket_number,
+                $resolved->ticket_number,
             ])
             ->assertSee('Resolution target')
             ->assertSee('Due soon')

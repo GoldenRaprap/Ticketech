@@ -26,6 +26,18 @@ class AdminDashboardTest extends TestCase
             ->assertViewHas('requesterCount', 2);
     }
 
+    public function test_admin_dashboard_includes_operations_health(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('operationsHealth', function (array $health): bool {
+                return isset($health['database'], $health['disk'], $health['queue'], $health['security']);
+            });
+    }
+
     private function createTicket(string $ticketNumber, string $requesterEmail): Ticket
     {
         return Ticket::create([

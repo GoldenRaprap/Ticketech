@@ -19,6 +19,64 @@
         <div class="workspace-alert workspace-alert--error" role="alert">{{ session('warning') }}</div>
     @endif
 
+    <section class="admin-console-card admin-role-permission-card" id="role-matrix">
+        <header class="admin-console-card-heading">
+            <div>
+                <span class="admin-page-eyebrow">ROLE POLICY</span>
+                <h2>Role permission matrix</h2>
+                <p>Review the workspace capabilities assigned to each account role. Permissions apply only while the account is active and approved.</p>
+            </div>
+            <span class="admin-readonly-badge">Read-only</span>
+        </header>
+
+        @php
+            $rolePermissionRows = [
+                ['permission' => 'Submit and track tickets', 'requester' => true, 'staff' => true, 'department_admin' => true, 'admin' => true],
+                ['permission' => 'Work with department tickets', 'requester' => false, 'staff' => true, 'department_admin' => true, 'admin' => true],
+                ['permission' => 'Manage department staff access', 'requester' => false, 'staff' => false, 'department_admin' => true, 'admin' => true],
+                ['permission' => 'Change staff and administrator roles', 'requester' => false, 'staff' => false, 'department_admin' => false, 'admin' => true],
+                ['permission' => 'Manage moderation and system settings', 'requester' => false, 'staff' => false, 'department_admin' => false, 'admin' => true],
+                ['permission' => 'Manage knowledge base and SLA tools', 'requester' => false, 'staff' => false, 'department_admin' => false, 'admin' => true],
+            ];
+        @endphp
+
+        <div class="admin-table-wrap admin-role-permission-wrap">
+            <table class="admin-console-table admin-role-permission-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Permission</th>
+                        <th scope="col">Requester</th>
+                        <th scope="col">Staff</th>
+                        <th scope="col">Department Admin</th>
+                        <th scope="col">Super Admin</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($rolePermissionRows as $rolePermission)
+                        <tr>
+                            <th scope="row">{{ $rolePermission['permission'] }}</th>
+                            @foreach (['requester', 'staff', 'department_admin', 'admin'] as $role)
+                                <td>
+                                    @if ($rolePermission[$role])
+                                        <span class="admin-permission-granted" aria-label="Allowed">
+                                            <span aria-hidden="true">✓</span>
+                                            <span>Allowed</span>
+                                        </span>
+                                    @else
+                                        <span class="admin-permission-denied" aria-label="Not allowed">
+                                            <span aria-hidden="true">—</span>
+                                            <span>Not allowed</span>
+                                        </span>
+                                    @endif
+                                </td>
+                            @endforeach
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </section>
+
     <section class="admin-console-card admin-staff-bulk-card" id="new-staff">
         <header class="admin-console-card-heading">
             <div>
@@ -258,64 +316,6 @@
         </article>
     </section>
 
-    <section class="admin-console-card admin-role-permission-card" id="role-matrix">
-        <header class="admin-console-card-heading">
-            <div>
-                <span class="admin-page-eyebrow">ROLE POLICY</span>
-                <h2>Role permission matrix</h2>
-                <p>Review the workspace capabilities assigned to each account role. Permissions apply only while the account is active and approved.</p>
-            </div>
-            <span class="admin-readonly-badge">Read-only</span>
-        </header>
-
-        @php
-            $rolePermissionRows = [
-                ['permission' => 'Submit and track tickets', 'requester' => true, 'staff' => true, 'department_admin' => true, 'admin' => true],
-                ['permission' => 'Work with department tickets', 'requester' => false, 'staff' => true, 'department_admin' => true, 'admin' => true],
-                ['permission' => 'Manage department staff access', 'requester' => false, 'staff' => false, 'department_admin' => true, 'admin' => true],
-                ['permission' => 'Change staff and administrator roles', 'requester' => false, 'staff' => false, 'department_admin' => false, 'admin' => true],
-                ['permission' => 'Manage moderation and system settings', 'requester' => false, 'staff' => false, 'department_admin' => false, 'admin' => true],
-                ['permission' => 'Manage knowledge base and SLA tools', 'requester' => false, 'staff' => false, 'department_admin' => false, 'admin' => true],
-            ];
-        @endphp
-
-        <div class="admin-table-wrap admin-role-permission-wrap">
-            <table class="admin-console-table admin-role-permission-table">
-                <thead>
-                    <tr>
-                        <th scope="col">Permission</th>
-                        <th scope="col">Requester</th>
-                        <th scope="col">Staff</th>
-                        <th scope="col">Department Admin</th>
-                        <th scope="col">Super Admin</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($rolePermissionRows as $rolePermission)
-                        <tr>
-                            <th scope="row">{{ $rolePermission['permission'] }}</th>
-                            @foreach (['requester', 'staff', 'department_admin', 'admin'] as $role)
-                                <td>
-                                    @if ($rolePermission[$role])
-                                        <span class="admin-permission-granted" aria-label="Allowed">
-                                            <span aria-hidden="true">✓</span>
-                                            <span>Allowed</span>
-                                        </span>
-                                    @else
-                                        <span class="admin-permission-denied" aria-label="Not allowed">
-                                            <span aria-hidden="true">—</span>
-                                            <span>Not allowed</span>
-                                        </span>
-                                    @endif
-                                </td>
-                            @endforeach
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    </section>
-
     <section class="admin-console-card" id="blocked-registration-emails">
         <header class="admin-console-card-heading">
             <div>
@@ -368,7 +368,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($directoryUsers as $directoryUser)
+                    @foreach ($directoryUsers as $directoryUser)
                         <tr>
                             <td>
                                 <div class="admin-user-cell admin-staff-directory-user">
@@ -544,11 +544,15 @@
                                 @endif
                             </td>
                         </tr>
-                    @empty
-                        <tr><td colspan="4"><div class="workspace-empty-state"><strong>No staff or administrator accounts found</strong><p>Adjust your filters or review pending staff applications.</p></div></td></tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
+            @if ($directoryUsers->isEmpty())
+                <div class="admin-staff-directory-empty-state workspace-empty-state workspace-empty-state--compact">
+                    <strong>No staff or administrator accounts found</strong>
+                    <p>Adjust your filters or review pending staff applications.</p>
+                </div>
+            @endif
         </div>
 
         <footer class="admin-console-card-footer">

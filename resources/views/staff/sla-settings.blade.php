@@ -14,7 +14,7 @@
 
     <section class="admin-policy-note">
         <span class="admin-policy-note-icon" aria-hidden="true">i</span>
-        <div><strong>Resolution targets drive ticket alerts</strong><p>Resolution deadlines use the configured opening-to-closing interval on weekdays in the app display timezone. A warning is sent at 80% of the target and a separate alert is sent if it becomes overdue. The clock pauses while a ticket is Waiting for User or On Hold. Public holidays are not excluded. First-response targets remain guidance only.</p></div>
+        <div><strong>SLA targets drive ticket alerts</strong><p>Resolution and first-response deadlines use configured opening-to-closing intervals on weekdays, excluding configured public holidays. Resolution warnings occur at 80% of the target. Waiting for User and On Hold pause resolution clocks.</p></div>
         <span class="admin-readonly-badge">Editable</span>
     </section>
 
@@ -67,7 +67,7 @@
                             @enderror
                         </div>
                     @endforeach
-                    <footer><span aria-hidden="true">◷</span> Reference target only</footer>
+                    <footer><span aria-hidden="true">◷</span> Enforced SLA target</footer>
                 </article>
             @endforeach
         </section>
@@ -76,12 +76,46 @@
                 <div><span class="admin-page-eyebrow">HOW TO INTERPRET</span><h2 id="service-target-definitions-heading">Service target definitions</h2><p>Resolution values calculate warning and due times. One business day is the configured opening-to-closing interval; weekends and time outside the configured schedule do not count.</p></div>
             </header>
             <div class="admin-definition-grid">
-                <article><span class="admin-definition-number">01</span><div><strong>First response</strong><p>The target time for a staff member to make an initial response. These values are currently guidance only.</p></div></article>
+                <article><span class="admin-definition-number">01</span><div><strong>First response</strong><p>The target time for a staff member to send the first public response. At 80% and after breach, assignee and administrator alerts are created.</p></div></article>
                 <article><span class="admin-definition-number">02</span><div><strong>Resolution</strong><p>The target time for resolving the issue. Tickets approaching 80% of this target and overdue tickets alert the assignee and admins.</p></div></article>
                 <article><span class="admin-definition-number">03</span><div><strong>Paused states</strong><p>Waiting for User and On Hold pause the resolution clock. Reopened tickets begin a fresh resolution target.</p></div></article>
             </div>
             <div class="admin-sla-actions">
                 <button class="workspace-button workspace-button--primary" type="submit">Save SLA targets</button>
+            </div>
+        </section>
+    </form>
+
+    <form action="{{ route('admin.sla-settings.rescue-policy.update') }}" method="post" class="admin-sla-form">
+        @csrf
+        @method('put')
+        <section class="admin-console-card" aria-labelledby="rescue-policy-heading">
+            <header class="admin-console-card-heading">
+                <div>
+                    <span class="admin-page-eyebrow">SLA RESCUE</span>
+                    <h2 id="rescue-policy-heading">Risk and escalation rules</h2>
+                    <p>Configure predictive risk, staff inactivity, workload, and overdue escalation thresholds.</p>
+                </div>
+            </header>
+            <div class="admin-rescue-policy-grid">
+                <label class="admin-staff-field">Minimum risk score
+                    <input type="number" name="minimum_risk_score" min="1" max="100" value="{{ old('minimum_risk_score', $rescuePolicy['minimum_risk_score']) }}" required>
+                </label>
+                <label class="admin-staff-field">Deadline window (business minutes)
+                    <input type="number" name="deadline_window_minutes" min="1" max="10080" value="{{ old('deadline_window_minutes', $rescuePolicy['deadline_window_minutes']) }}" required>
+                </label>
+                <label class="admin-staff-field">Staff inactivity (business minutes)
+                    <input type="number" name="staff_inactivity_minutes" min="1" max="10080" value="{{ old('staff_inactivity_minutes', $rescuePolicy['staff_inactivity_minutes']) }}" required>
+                </label>
+                <label class="admin-staff-field">High-workload ticket count
+                    <input type="number" name="high_workload_ticket_count" min="1" max="100" value="{{ old('high_workload_ticket_count', $rescuePolicy['high_workload_ticket_count']) }}" required>
+                </label>
+                <label class="admin-staff-field">Escalation delay (business minutes)
+                    <input type="number" name="escalation_minutes" min="1" max="10080" value="{{ old('escalation_minutes', $rescuePolicy['escalation_minutes']) }}" required>
+                </label>
+                <div class="admin-rescue-policy-actions">
+                    <button class="workspace-button workspace-button--primary" type="submit">Save rescue policy</button>
+                </div>
             </div>
         </section>
     </form>

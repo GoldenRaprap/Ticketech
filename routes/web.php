@@ -90,6 +90,12 @@ Route::post('/check-ticket/reply', [TicketController::class, 'reply'])
 Route::post('/check-ticket/close', [TicketController::class, 'closeView'])->name('ticket.view.close');
 Route::post('/ticket-attachments/{attachment}/download', [TicketController::class, 'download'])->middleware('throttle:15,1')->name('ticket.attachments.download');
 Route::get('/ticket-attachments/{attachment}/preview', [TicketAttachmentPreviewController::class, 'requester'])->middleware('throttle:30,1')->name('ticket.attachments.preview');
+Route::get('/ticket-attachments/{attachment}/public-preview', [TicketAttachmentPreviewController::class, 'publicPreview'])
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('ticket.attachments.public-preview');
+Route::get('/ticket-attachments/{attachment}/public-download', [TicketAttachmentPreviewController::class, 'publicDownload'])
+    ->middleware(['signed', 'throttle:15,1'])
+    ->name('ticket.attachments.public-download');
 Route::prefix('staff')->name('staff.')->group(function () {
     Route::middleware(['audit.activity', 'staff'])->group(function () {
         Route::get('/dashboard', StaffDashboardController::class)->name('dashboard');
@@ -144,6 +150,10 @@ Route::prefix('admin')->name('admin.')->middleware(['audit.activity', 'admin'])-
     Route::post('/moderation/phrases', [AdminModerationController::class, 'storePhrase'])->name('moderation.phrases.store');
     Route::put('/moderation/phrases/{phrase}', [AdminModerationController::class, 'updatePhrase'])->name('moderation.phrases.update');
     Route::patch('/moderation/phrases/{phrase}/activation', [AdminModerationController::class, 'togglePhrase'])->name('moderation.phrases.activation');
+    Route::post('/moderation/phrase-suggestions/{suggestion}/approve', [AdminModerationController::class, 'approvePhraseSuggestion'])
+        ->name('moderation.phrase-suggestions.approve');
+    Route::post('/moderation/phrase-suggestions/{suggestion}/dismiss', [AdminModerationController::class, 'dismissPhraseSuggestion'])
+        ->name('moderation.phrase-suggestions.dismiss');
     Route::patch('/moderation/reports/{report}/review', [AdminModerationController::class, 'review'])->name('moderation.review');
     Route::patch('/moderation/clients/{clientModeration}/clear', [AdminModerationController::class, 'clear'])->name('moderation.clear');
     Route::get('/knowledge-base', [KnowledgeArticleController::class, 'index'])->name('knowledge-base');
@@ -158,6 +168,8 @@ Route::prefix('admin')->name('admin.')->middleware(['audit.activity', 'admin'])-
     Route::delete('/knowledge-base/{article}', [KnowledgeArticleController::class, 'destroy'])->name('knowledge-base.destroy');
     Route::get('/sla-settings', [AdminSlaSettingsController::class, 'index'])->name('sla-settings');
     Route::put('/sla-settings', [AdminSlaSettingsController::class, 'update'])->name('sla-settings.update');
+    Route::put('/sla-settings/rescue-policy', [AdminSlaSettingsController::class, 'updateRescuePolicy'])
+        ->name('sla-settings.rescue-policy.update');
     Route::put('/sla-settings/priority-keywords', [AdminSlaSettingsController::class, 'updatePriorityKeywords'])
         ->name('sla-settings.priority-keywords.update');
     Route::get('/reports/staff-performance/export', [StaffReportsController::class, 'exportStaffPerformance'])->name('reports.staff-performance.export');
@@ -185,4 +197,12 @@ Route::prefix('admin')->name('admin.')->middleware(['audit.activity', 'admin'])-
         ->name('system-settings.knowledge-base.update');
     Route::put('/system-settings/ticket-replies', [AdminSystemSettingsController::class, 'updateTicketRepliesAvailability'])
         ->name('system-settings.ticket-replies.update');
+    Route::put('/system-settings/ticket-retention', [AdminSystemSettingsController::class, 'updateTicketRetention'])
+        ->name('system-settings.ticket-retention.update');
+    Route::post('/system-settings/ticket-retention/run', [AdminSystemSettingsController::class, 'runTicketRetention'])
+        ->name('system-settings.ticket-retention.run');
+    Route::post('/system-settings/operations-backup/run', [AdminSystemSettingsController::class, 'runDatabaseBackup'])
+        ->name('system-settings.operations-backup.run');
+    Route::put('/system-settings/operations-report', [AdminSystemSettingsController::class, 'updateOperationsReport'])
+        ->name('system-settings.operations-report.update');
 });

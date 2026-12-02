@@ -24,121 +24,118 @@
 
     <div class="admin-settings-layout">
         <div class="admin-settings-main">
-            <section class="admin-console-card" id="email-delivery">
+            <section class="admin-console-card" id="availability">
                 <header class="admin-console-card-heading">
-                    <div><span class="admin-page-eyebrow">EMAIL DELIVERY</span><h2>Email sender settings</h2><p>These details appear on outgoing verification and password emails.</p></div>
+                    <div><span class="admin-page-eyebrow">PUBLIC EXPERIENCE</span><h2>Helpdesk availability</h2><p>Current public-facing capabilities.</p></div>
                 </header>
-                <p>Configure the SMTP connection here. The app password is encrypted before it is saved and is never displayed after saving.</p>
-
-                @if (filled($mailDeliveryFailureMessage))
+                @if ($errors->hasAny(['submission_enabled', 'submission_message', 'knowledge_base_enabled', 'knowledge_base_message', 'ticket_replies_enabled', 'ticket_replies_message']))
                     <div class="workspace-alert workspace-alert--error" role="alert">
-                        <strong>Automatic email delivery needs attention.</strong>
-                        <p>{{ $mailDeliveryFailureMessage }}</p>
-                        <p>Ticket submissions and replies are paused. After correcting the mail settings and confirming delivery works, re-enable them in Helpdesk availability below.</p>
+                        <strong>Unable to update helpdesk availability settings:</strong>
+                        <ul>
+                            @foreach ($errors->only(['submission_enabled', 'submission_message', 'knowledge_base_enabled', 'knowledge_base_message', 'ticket_replies_enabled', 'ticket_replies_message']) as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
                     </div>
                 @endif
-
-                @if ($errors->hasAny(['from_address', 'from_name', 'smtp_host', 'smtp_port', 'smtp_encryption', 'smtp_username', 'smtp_app_password', 'clear_smtp_app_password']))
-                    <div class="workspace-alert workspace-alert--error" role="alert">
-                        <strong>Unable to update email settings:</strong>
-                        <ul>@foreach ($errors->only(['from_address', 'from_name', 'smtp_host', 'smtp_port', 'smtp_encryption', 'smtp_username', 'smtp_app_password', 'clear_smtp_app_password']) as $error)<li>{{ $error }}</li>@endforeach</ul>
-                    </div>
-                @endif
-
-                <form class="admin-staff-create-form admin-mail-settings-form" action="{{ route('admin.system-settings.update') }}" method="post">
+                <form class="admin-staff-create-form admin-ticket-submission-form" action="{{ route('admin.system-settings.ticket-submission.update') }}" method="post">
                     @csrf
                     @method('put')
-                    <label class="admin-staff-field" for="mail-from-address">
-                        <span>Sender email address</span>
-                        <input id="mail-from-address" name="from_address" type="email" value="{{ old('from_address', $fromAddress) }}" autocomplete="email" maxlength="255" required>
-                    </label>
-                    <label class="admin-staff-field" for="mail-from-name">
-                        <span>Sender name</span>
-                        <input id="mail-from-name" name="from_name" value="{{ old('from_name', $fromName) }}" maxlength="255" required>
-                    </label>
-                    <label class="admin-staff-field" for="smtp-host">
-                        <span>SMTP host</span>
-                        <input id="smtp-host" name="smtp_host" value="{{ old('smtp_host', $smtpHost) }}" placeholder="smtp.gmail.com" maxlength="255" required>
-                    </label>
-                    <label class="admin-staff-field" for="smtp-port">
-                        <span>SMTP port</span>
-                        <input id="smtp-port" name="smtp_port" type="number" value="{{ old('smtp_port', $smtpPort) }}" min="1" max="65535" required>
-                    </label>
-                    <label class="admin-staff-field" for="smtp-encryption">
-                        <span>Connection security</span>
-                        <select id="smtp-encryption" name="smtp_encryption" required>
-                            <option value="tls" @selected(old('smtp_encryption', $smtpEncryption) === 'tls')>STARTTLS (recommended · port 587)</option>
-                            <option value="ssl" @selected(old('smtp_encryption', $smtpEncryption) === 'ssl')>SSL/TLS (port 465)</option>
-                            <option value="none" @selected(old('smtp_encryption', $smtpEncryption) === 'none')>None (not recommended)</option>
-                        </select>
-                    </label>
-                    <label class="admin-staff-field" for="smtp-username">
-                        <span>SMTP username</span>
-                        <input id="smtp-username" name="smtp_username" type="text" value="{{ old('smtp_username', $smtpUsername) }}" autocomplete="username" maxlength="255" required>
-                    </label>
-                    <label class="admin-staff-field" for="smtp-app-password">
-                        <span>SMTP app password</span>
-                        <input id="smtp-app-password" name="smtp_app_password" type="password" autocomplete="new-password" placeholder="{{ $hasSmtpAppPassword ? 'Leave blank to keep the saved password' : 'Enter your SMTP app password' }}" maxlength="512">
-                        <small>{{ $hasSmtpAppPassword ? 'A password is configured. Enter a new value only to replace it.' : 'Required to authenticate with the SMTP server. For Gmail, use an App Password rather than your regular account password.' }}</small>
-                    </label>
-                    @if ($hasSmtpAppPassword)
-                        <label class="admin-setting-row" for="clear-smtp-app-password">
-                            <input id="clear-smtp-app-password" name="clear_smtp_app_password" type="checkbox" value="1">
-                            <span><strong>Remove saved app password</strong><small>Revert to the application environment password, if configured.</small></span>
-                        </label>
-                    @endif
-                    <button class="admin-console-button" type="submit">Save email and SMTP settings</button>
+                    <input type="hidden" name="submission_enabled" value="0">
+                    <details class="admin-ticket-message-details" @if ($errors->hasAny(['submission_enabled', 'submission_message'])) open @endif>
+                        <summary class="admin-ticket-submission-summary">
+                            <span class="admin-setting-icon" aria-hidden="true">＋</span>
+                            <span class="admin-ticket-submission-copy">
+                                <strong>Ticket submission</strong>
+                                <small data-public-feature-description>{{ $ticketSubmissionOpen ? 'Visitors can submit a support request without an account.' : 'New ticket submissions are paused. Existing tickets remain available.' }}</small>
+                            </span>
+                            <label class="admin-ticket-submission-switch" for="ticket-submission-enabled">
+                                <span class="admin-switch-control">
+                                    <input id="ticket-submission-enabled" name="submission_enabled" type="checkbox" value="1" role="switch" aria-label="Enable ticket submissions" data-public-feature-toggle data-disable-title="Disable ticket submissions?" data-enabled-description="Visitors can submit a support request without an account." data-disabled-description="New ticket submissions are paused. Existing tickets remain available." data-disable-confirmation="Visitors will not be able to create new tickets." @checked((string) old('submission_enabled', $ticketSubmissionOpen ? '1' : '0') === '1')>
+                                    <span class="admin-switch-track" aria-hidden="true"></span>
+                                </span>
+                            </label>
+                            <span class="admin-ticket-submission-switch-state {{ $ticketSubmissionOpen ? '' : 'admin-access-state--inactive' }}" data-public-feature-state>{{ $ticketSubmissionOpen ? 'Enabled' : 'Disabled' }}</span>
+                            <span class="admin-ticket-message-chevron-button" aria-hidden="true">
+                                <span class="admin-ticket-message-chevron"></span>
+                            </span>
+                        </summary>
+                        <div class="admin-ticket-message-content">
+                            <label class="admin-staff-field" for="ticket-submission-message">
+                                <span>Message shown while submissions are paused</span>
+                                <textarea id="ticket-submission-message" name="submission_message" rows="3" maxlength="500" required>{{ old('submission_message', $ticketSubmissionMessage) }}</textarea>
+                            </label>
+                            <button class="admin-console-button" type="submit">Save ticket availability</button>
+                        </div>
+                    </details>
                 </form>
-            </section>
-
-            <section class="admin-console-card turnstile-settings-card" id="bot-protection">
-                <header class="admin-console-card-heading">
-                    <div><span class="admin-page-eyebrow">BOT PROTECTION</span><h2>Cloudflare Turnstile</h2><p>Manage the CAPTCHA keys used by public ticket submissions.</p></div>
-                </header>
-                <p>The site key is shown on the public form. The secret key is encrypted before saving and is never displayed. Both keys must be configured for ticket submissions to use Turnstile.</p>
-                <p class="turnstile-settings-status {{ $turnstileConfigured ? 'turnstile-settings-status--configured' : 'turnstile-settings-status--missing' }}" role="status">
-                    {{ $turnstileConfigured ? 'Turnstile configured' : 'Credentials needed' }}
-                </p>
-
-                @if ($errors->hasAny(['turnstile_site_key', 'turnstile_secret_key', 'clear_turnstile_site_key', 'clear_turnstile_secret_key']))
-                    <div class="workspace-alert workspace-alert--error" role="alert">
-                        <strong>Unable to update Turnstile settings:</strong>
-                        <ul>@foreach ($errors->only(['turnstile_site_key', 'turnstile_secret_key', 'clear_turnstile_site_key', 'clear_turnstile_secret_key']) as $error)<li>{{ $error }}</li>@endforeach</ul>
-                    </div>
-                @endif
-
-                <form class="admin-staff-create-form turnstile-settings-form" action="{{ route('admin.system-settings.turnstile.update') }}" method="post">
+                <form class="admin-staff-create-form admin-ticket-submission-form" action="{{ route('admin.system-settings.knowledge-base.update') }}" method="post">
                     @csrf
                     @method('put')
-                    <label class="admin-staff-field" for="turnstile-site-key">
-                        <span>Turnstile site key</span>
-                        <input id="turnstile-site-key" name="turnstile_site_key" value="{{ old('turnstile_site_key', $turnstileSiteKey) }}" autocomplete="off" maxlength="255">
-                        <small>{{ $hasTurnstileSiteKey ? 'A site key is configured. A saved system setting takes precedence over the environment value.' : 'Enter the site key from your Cloudflare Turnstile widget.' }}</small>
-                    </label>
-                    <label class="admin-staff-field" for="turnstile-secret-key">
-                        <span>Turnstile secret key</span>
-                        <input id="turnstile-secret-key" name="turnstile_secret_key" type="password" autocomplete="new-password" placeholder="{{ $hasTurnstileSecret ? 'Leave blank to keep the current secret' : 'Enter your Turnstile secret key' }}" maxlength="512">
-                        <small>{{ $hasSavedTurnstileSecret ? 'A secret is saved. Enter a new value only to replace it.' : ($hasTurnstileSecret ? 'A secret is configured through the environment. Enter a value only to override it here.' : 'Enter the secret key from your Cloudflare Turnstile widget.') }}</small>
-                    </label>
-                    @if ($hasSavedTurnstileSiteKey)
-                        <label class="admin-setting-row" for="clear-turnstile-site-key">
-                            <input id="clear-turnstile-site-key" name="clear_turnstile_site_key" type="checkbox" value="1">
-                            <span><strong>Remove saved site key</strong><small>Revert to the environment value, if configured.</small></span>
-                        </label>
-                    @endif
-                    @if ($hasSavedTurnstileSecret)
-                        <label class="admin-setting-row" for="clear-turnstile-secret-key">
-                            <input id="clear-turnstile-secret-key" name="clear_turnstile_secret_key" type="checkbox" value="1">
-                            <span><strong>Remove saved secret key</strong><small>Revert to the environment value, if configured.</small></span>
-                        </label>
-                    @endif
-                    <button class="admin-console-button" type="submit">Save Turnstile settings</button>
+                    <input type="hidden" name="knowledge_base_enabled" value="0">
+                    <details class="admin-ticket-message-details" @if ($errors->hasAny(['knowledge_base_enabled', 'knowledge_base_message'])) open @endif>
+                        <summary class="admin-ticket-submission-summary">
+                            <span class="admin-setting-icon" aria-hidden="true">▤</span>
+                            <span class="admin-ticket-submission-copy">
+                                <strong>Knowledge base</strong>
+                                <small data-public-feature-description>{{ $knowledgeBaseEnabled ? 'Published self-service articles are available to visitors.' : 'Public knowledge-base access is paused.' }}</small>
+                            </span>
+                            <label class="admin-ticket-submission-switch" for="knowledge-base-enabled">
+                                <span class="admin-switch-control">
+                                    <input id="knowledge-base-enabled" name="knowledge_base_enabled" type="checkbox" value="1" role="switch" aria-label="Enable knowledge base" data-public-feature-toggle data-disable-title="Disable the knowledge base?" data-enabled-description="Published self-service articles are available to visitors." data-disabled-description="Public knowledge-base access is paused." data-disable-confirmation="Visitors will no longer be able to browse public articles." @checked((string) old('knowledge_base_enabled', $knowledgeBaseEnabled ? '1' : '0') === '1')>
+                                    <span class="admin-switch-track" aria-hidden="true"></span>
+                                </span>
+                            </label>
+                            <span class="admin-ticket-submission-switch-state {{ $knowledgeBaseEnabled ? '' : 'admin-access-state--inactive' }}" data-public-feature-state>{{ $knowledgeBaseEnabled ? 'Enabled' : 'Disabled' }}</span>
+                            <span class="admin-ticket-message-chevron-button" aria-hidden="true">
+                                <span class="admin-ticket-message-chevron"></span>
+                            </span>
+                        </summary>
+                        <div class="admin-ticket-message-content">
+                            <label class="admin-staff-field" for="knowledge-base-message">
+                                <span>Message shown while the knowledge base is unavailable</span>
+                                <textarea id="knowledge-base-message" name="knowledge_base_message" rows="3" maxlength="500" required>{{ old('knowledge_base_message', $knowledgeBaseMessage) }}</textarea>
+                            </label>
+                            <button class="admin-console-button" type="submit">Save knowledge base availability</button>
+                        </div>
+                    </details>
+                </form>
+                <form class="admin-staff-create-form admin-ticket-submission-form" action="{{ route('admin.system-settings.ticket-replies.update') }}" method="post">
+                    @csrf
+                    @method('put')
+                    <input type="hidden" name="ticket_replies_enabled" value="0">
+                    <details class="admin-ticket-message-details" @if ($errors->hasAny(['ticket_replies_enabled', 'ticket_replies_message'])) open @endif>
+                        <summary class="admin-ticket-submission-summary">
+                            <span class="admin-setting-icon" aria-hidden="true">↩</span>
+                            <span class="admin-ticket-submission-copy">
+                                <strong>Ticket replies</strong>
+                                <small data-public-feature-description>{{ $ticketRepliesEnabled ? 'Requesters can continue their verified ticket conversation.' : 'Requester replies are temporarily paused.' }}</small>
+                            </span>
+                            <label class="admin-ticket-submission-switch" for="ticket-replies-enabled">
+                                <span class="admin-switch-control">
+                                    <input id="ticket-replies-enabled" name="ticket_replies_enabled" type="checkbox" value="1" role="switch" aria-label="Enable ticket replies" data-public-feature-toggle data-disable-title="Disable ticket replies?" data-enabled-description="Requesters can continue their verified ticket conversation." data-disabled-description="Requester replies are temporarily paused." data-disable-confirmation="Requesters will not be able to respond to existing tickets." @checked((string) old('ticket_replies_enabled', $ticketRepliesEnabled ? '1' : '0') === '1')>
+                                    <span class="admin-switch-track" aria-hidden="true"></span>
+                                </span>
+                            </label>
+                            <span class="admin-ticket-submission-switch-state {{ $ticketRepliesEnabled ? '' : 'admin-access-state--inactive' }}" data-public-feature-state>{{ $ticketRepliesEnabled ? 'Enabled' : 'Disabled' }}</span>
+                            <span class="admin-ticket-message-chevron-button" aria-hidden="true">
+                                <span class="admin-ticket-message-chevron"></span>
+                            </span>
+                        </summary>
+                        <div class="admin-ticket-message-content">
+                            <label class="admin-staff-field" for="ticket-replies-message">
+                                <span>Message shown while ticket replies are unavailable</span>
+                                <textarea id="ticket-replies-message" name="ticket_replies_message" rows="3" maxlength="500" required>{{ old('ticket_replies_message', $ticketRepliesMessage) }}</textarea>
+                            </label>
+                            <button class="admin-console-button" type="submit">Save ticket replies availability</button>
+                        </div>
+                    </details>
                 </form>
             </section>
 
             <section class="admin-console-card" id="service-hours">
                 <header class="admin-console-card-heading">
-                    <div><span class="admin-page-eyebrow">SERVICE HOURS</span><h2>Resolution target business hours</h2><p>Set the local opening and closing times used to calculate resolution deadlines. Business days remain Monday to Friday; public holidays are not excluded.</p></div>
+                    <div><span class="admin-page-eyebrow">SERVICE HOURS</span><h2>Service target business hours</h2><p>Set the daily opening and closing times used to calculate first-response and resolution deadlines. Monday to Friday are open by default; closed dates are excluded.</p></div>
                 </header>
                 @if ($errors->hasAny(['opening_time', 'closing_time']))
                     <div class="workspace-alert workspace-alert--error" role="alert">
@@ -146,7 +143,7 @@
                         <ul>@foreach ($errors->only(['opening_time', 'closing_time']) as $error)<li>{{ $error }}</li>@endforeach</ul>
                     </div>
                 @endif
-                <form class="admin-staff-create-form" action="{{ route('admin.system-settings.business-hours.update') }}" method="post">
+                <form class="admin-staff-create-form service-hours-form" action="{{ route('admin.system-settings.business-hours.update') }}" method="post">
                     @csrf
                     @method('put')
                     <div class="admin-staff-field business-time-picker-field" data-business-time-picker>
@@ -273,118 +270,265 @@
                             </div>
                         </div>
                     </div>
+                    @if ($errors->has('holidays'))
+                        <div class="workspace-alert workspace-alert--error" role="alert">
+                            {{ $errors->first('holidays') }}
+                        </div>
+                    @endif
+                    <div
+                        class="sla-calendar"
+                        data-sla-calendar
+                        data-holidays='@json(old("holiday_dates", $closedDates))'
+                    >
+                        <div class="sla-calendar-toolbar">
+                            <div>
+                                <strong>Service calendar</strong>
+                                <small>Click dates to mark or remove a closed day.</small>
+                            </div>
+                            <span class="sla-calendar-status"><i class="sla-calendar-status-dot"></i> Closed date</span>
+                        </div>
+                        <div class="sla-calendar-heading">
+                            <button type="button" class="sla-calendar-nav" data-calendar-prev aria-label="Previous month">‹</button>
+                            <strong data-calendar-title></strong>
+                            <button type="button" class="sla-calendar-nav" data-calendar-next aria-label="Next month">›</button>
+                        </div>
+                        <div class="sla-calendar-weekdays" aria-hidden="true">
+                            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+                        </div>
+                        <div class="sla-calendar-grid" data-calendar-grid></div>
+                        <div class="sla-calendar-legend" aria-label="Calendar legend">
+                            <span><i class="sla-calendar-status-dot"></i> Closed</span>
+                        </div>
+                        <div class="sla-calendar-hidden-inputs" data-calendar-hidden-inputs></div>
+                    </div>
                     <button class="admin-console-button" type="submit">Save business hours</button>
                 </form>
             </section>
 
-            <section class="admin-console-card" id="availability">
+            <section class="admin-console-card" id="email-delivery">
                 <header class="admin-console-card-heading">
-                    <div><span class="admin-page-eyebrow">PUBLIC EXPERIENCE</span><h2>Helpdesk availability</h2><p>Current public-facing capabilities.</p></div>
+                    <div><span class="admin-page-eyebrow">EMAIL DELIVERY</span><h2>Email sender settings</h2><p>These details appear on outgoing verification and password emails.</p></div>
                 </header>
-                @if ($errors->hasAny(['submission_enabled', 'submission_message', 'knowledge_base_enabled', 'knowledge_base_message', 'ticket_replies_enabled', 'ticket_replies_message']))
+                <p>Configure the SMTP connection here. The app password is encrypted before it is saved and is never displayed after saving.</p>
+
+                @if (filled($mailDeliveryFailureMessage))
                     <div class="workspace-alert workspace-alert--error" role="alert">
-                        <strong>Unable to update helpdesk availability settings:</strong>
+                        <strong>Automatic email delivery needs attention.</strong>
+                        <p>{{ $mailDeliveryFailureMessage }}</p>
+                        <p>Ticket submissions and replies are paused. After correcting the mail settings and confirming delivery works, re-enable them in Helpdesk availability below.</p>
+                    </div>
+                @endif
+
+                @if ($errors->hasAny(['from_address', 'from_name', 'smtp_host', 'smtp_port', 'smtp_encryption', 'smtp_username', 'smtp_app_password', 'clear_smtp_app_password']))
+                    <div class="workspace-alert workspace-alert--error" role="alert">
+                        <strong>Unable to update email settings:</strong>
+                        <ul>@foreach ($errors->only(['from_address', 'from_name', 'smtp_host', 'smtp_port', 'smtp_encryption', 'smtp_username', 'smtp_app_password', 'clear_smtp_app_password']) as $error)<li>{{ $error }}</li>@endforeach</ul>
+                    </div>
+                @endif
+
+                <form class="admin-staff-create-form admin-mail-settings-form" action="{{ route('admin.system-settings.update') }}" method="post">
+                    @csrf
+                    @method('put')
+                    <label class="admin-staff-field" for="mail-from-address">
+                        <span>Sender email address</span>
+                        <input id="mail-from-address" name="from_address" type="email" value="{{ old('from_address', $fromAddress) }}" autocomplete="email" maxlength="255" required>
+                    </label>
+                    <label class="admin-staff-field" for="mail-from-name">
+                        <span>Sender name</span>
+                        <input id="mail-from-name" name="from_name" value="{{ old('from_name', $fromName) }}" maxlength="255" required>
+                    </label>
+                    <label class="admin-staff-field" for="smtp-host">
+                        <span>SMTP host</span>
+                        <input id="smtp-host" name="smtp_host" value="{{ old('smtp_host', $smtpHost) }}" placeholder="smtp.gmail.com" maxlength="255" required>
+                    </label>
+                    <label class="admin-staff-field" for="smtp-port">
+                        <span>SMTP port</span>
+                        <input id="smtp-port" name="smtp_port" type="number" value="{{ old('smtp_port', $smtpPort) }}" min="1" max="65535" required>
+                    </label>
+                    <label class="admin-staff-field" for="smtp-encryption">
+                        <span>Connection security</span>
+                        <select id="smtp-encryption" name="smtp_encryption" required>
+                            <option value="tls" @selected(old('smtp_encryption', $smtpEncryption) === 'tls')>STARTTLS (recommended · port 587)</option>
+                            <option value="ssl" @selected(old('smtp_encryption', $smtpEncryption) === 'ssl')>SSL/TLS (port 465)</option>
+                            <option value="none" @selected(old('smtp_encryption', $smtpEncryption) === 'none')>None (not recommended)</option>
+                        </select>
+                    </label>
+                    <label class="admin-staff-field" for="smtp-username">
+                        <span>SMTP username</span>
+                        <input id="smtp-username" name="smtp_username" type="text" value="{{ old('smtp_username', $smtpUsername) }}" autocomplete="username" maxlength="255" required>
+                    </label>
+                    <label class="admin-staff-field" for="smtp-app-password">
+                        <span>SMTP app password</span>
+                        <input id="smtp-app-password" name="smtp_app_password" type="password" autocomplete="new-password" placeholder="{{ $hasSmtpAppPassword ? 'Leave blank to keep the saved password' : 'Enter your SMTP app password' }}" maxlength="512">
+                        <small>{{ $hasSmtpAppPassword ? 'A password is configured. Enter a new value only to replace it.' : 'Required to authenticate with the SMTP server. For Gmail, use an App Password rather than your regular account password.' }}</small>
+                    </label>
+                    @if ($hasSmtpAppPassword)
+                        <label class="admin-setting-row" for="clear-smtp-app-password">
+                            <input id="clear-smtp-app-password" name="clear_smtp_app_password" type="checkbox" value="1">
+                            <span><strong>Remove saved app password</strong><small>Revert to the application environment password, if configured.</small></span>
+                        </label>
+                    @endif
+                    <button class="admin-console-button" type="submit">Save email and SMTP settings</button>
+                </form>
+            </section>
+
+            <section class="admin-console-card turnstile-settings-card" id="bot-protection">
+                <header class="admin-console-card-heading">
+                    <div><span class="admin-page-eyebrow">BOT PROTECTION</span><h2>Cloudflare Turnstile</h2><p>Manage the CAPTCHA keys used by public ticket submissions.</p></div>
+                </header>
+                <p>The site key is shown on the public form. The secret key is encrypted before saving and is never displayed. Both keys must be configured for ticket submissions to use Turnstile.</p>
+                <p class="turnstile-settings-status {{ $turnstileConfigured ? 'turnstile-settings-status--configured' : 'turnstile-settings-status--missing' }}" role="status">
+                    {{ $turnstileConfigured ? 'Turnstile configured' : 'Credentials needed' }}
+                </p>
+
+                @if ($errors->hasAny(['turnstile_site_key', 'turnstile_secret_key', 'clear_turnstile_site_key', 'clear_turnstile_secret_key']))
+                    <div class="workspace-alert workspace-alert--error" role="alert">
+                        <strong>Unable to update Turnstile settings:</strong>
+                        <ul>@foreach ($errors->only(['turnstile_site_key', 'turnstile_secret_key', 'clear_turnstile_site_key', 'clear_turnstile_secret_key']) as $error)<li>{{ $error }}</li>@endforeach</ul>
+                    </div>
+                @endif
+
+                <form class="admin-staff-create-form turnstile-settings-form" action="{{ route('admin.system-settings.turnstile.update') }}" method="post">
+                    @csrf
+                    @method('put')
+                    <label class="admin-staff-field" for="turnstile-site-key">
+                        <span>Turnstile site key</span>
+                        <input id="turnstile-site-key" name="turnstile_site_key" value="{{ old('turnstile_site_key', $turnstileSiteKey) }}" autocomplete="off" maxlength="255">
+                        <small>{{ $hasTurnstileSiteKey ? 'A site key is configured. A saved system setting takes precedence over the environment value.' : 'Enter the site key from your Cloudflare Turnstile widget.' }}</small>
+                    </label>
+                    <label class="admin-staff-field" for="turnstile-secret-key">
+                        <span>Turnstile secret key</span>
+                        <input id="turnstile-secret-key" name="turnstile_secret_key" type="password" autocomplete="new-password" placeholder="{{ $hasTurnstileSecret ? 'Leave blank to keep the current secret' : 'Enter your Turnstile secret key' }}" maxlength="512">
+                        <small>{{ $hasSavedTurnstileSecret ? 'A secret is saved. Enter a new value only to replace it.' : ($hasTurnstileSecret ? 'A secret is configured through the environment. Enter a value only to override it here.' : 'Enter the secret key from your Cloudflare Turnstile widget.') }}</small>
+                    </label>
+                    @if ($hasSavedTurnstileSiteKey)
+                        <label class="admin-setting-row" for="clear-turnstile-site-key">
+                            <input id="clear-turnstile-site-key" name="clear_turnstile_site_key" type="checkbox" value="1">
+                            <span><strong>Remove saved site key</strong><small>Revert to the environment value, if configured.</small></span>
+                        </label>
+                    @endif
+                    @if ($hasSavedTurnstileSecret)
+                        <label class="admin-setting-row" for="clear-turnstile-secret-key">
+                            <input id="clear-turnstile-secret-key" name="clear_turnstile_secret_key" type="checkbox" value="1">
+                            <span><strong>Remove saved secret key</strong><small>Revert to the environment value, if configured.</small></span>
+                        </label>
+                    @endif
+                    <button class="admin-console-button" type="submit">Save Turnstile settings</button>
+                </form>
+            </section>
+
+
+
+            <section class="admin-console-card" id="ticket-retention">
+                <header class="admin-console-card-heading">
+                    <div><span class="admin-page-eyebrow">DATA RETENTION</span><h2>Ticket retention policy</h2><p>Soft-delete resolved or closed tickets after the selected retention period. Active tickets are never removed.</p></div>
+                </header>
+                @if ($errors->hasAny(['retention_enabled', 'retention_days']))
+                    <div class="workspace-alert workspace-alert--error" role="alert">
+                        <strong>Unable to update the ticket retention policy:</strong>
                         <ul>
-                            @foreach ($errors->only(['submission_enabled', 'submission_message', 'knowledge_base_enabled', 'knowledge_base_message', 'ticket_replies_enabled', 'ticket_replies_message']) as $error)
+                            @foreach ($errors->only(['retention_enabled', 'retention_days']) as $error)
                                 <li>{{ $error }}</li>
                             @endforeach
                         </ul>
                     </div>
                 @endif
-                <form class="admin-staff-create-form admin-ticket-submission-form" action="{{ route('admin.system-settings.ticket-submission.update') }}" method="post">
+                <form class="admin-staff-create-form admin-retention-policy-form" action="{{ route('admin.system-settings.ticket-retention.update') }}" method="post">
                     @csrf
                     @method('put')
-                    <input type="hidden" name="submission_enabled" value="0">
-                    <details class="admin-ticket-message-details" @if ($errors->hasAny(['submission_enabled', 'submission_message'])) open @endif>
-                        <summary class="admin-ticket-submission-summary">
-                            <span class="admin-setting-icon" aria-hidden="true">＋</span>
-                            <span class="admin-ticket-submission-copy">
-                                <strong>Ticket submission</strong>
-                                <small data-public-feature-description>{{ $ticketSubmissionOpen ? 'Visitors can submit a support request without an account.' : 'New ticket submissions are paused. Existing tickets remain available.' }}</small>
-                            </span>
-                            <label class="admin-ticket-submission-switch" for="ticket-submission-enabled">
-                                <span class="admin-switch-control">
-                                    <input id="ticket-submission-enabled" name="submission_enabled" type="checkbox" value="1" role="switch" aria-label="Enable ticket submissions" data-public-feature-toggle data-disable-title="Disable ticket submissions?" data-enabled-description="Visitors can submit a support request without an account." data-disabled-description="New ticket submissions are paused. Existing tickets remain available." data-disable-confirmation="Visitors will not be able to create new tickets." @checked((string) old('submission_enabled', $ticketSubmissionOpen ? '1' : '0') === '1')>
-                                    <span class="admin-switch-track" aria-hidden="true"></span>
-                                </span>
-                            </label>
-                            <span class="admin-ticket-submission-switch-state {{ $ticketSubmissionOpen ? '' : 'admin-access-state--inactive' }}" data-public-feature-state>{{ $ticketSubmissionOpen ? 'Enabled' : 'Disabled' }}</span>
-                            <span class="admin-ticket-message-chevron-button" aria-hidden="true">
-                                <span class="admin-ticket-message-chevron"></span>
-                            </span>
-                        </summary>
-                        <div class="admin-ticket-message-content">
-                            <label class="admin-staff-field" for="ticket-submission-message">
-                                <span>Message shown while submissions are paused</span>
-                                <textarea id="ticket-submission-message" name="submission_message" rows="3" maxlength="500" required>{{ old('submission_message', $ticketSubmissionMessage) }}</textarea>
-                            </label>
-                            <button class="admin-console-button" type="submit">Save ticket availability</button>
+                    <input type="hidden" name="retention_enabled" value="0">
+                    <label class="admin-setting-row" for="retention-enabled">
+                        <input
+                            id="retention-enabled"
+                            name="retention_enabled"
+                            type="checkbox"
+                            value="1"
+                            role="switch"
+                            aria-label="Enable automatic ticket retention"
+                            @checked((string) old('retention_enabled', $ticketRetentionEnabled ? '1' : '0') === '1')
+                        >
+                        <span><strong>Automatic retention cleanup</strong><small>Runs once daily and soft-deletes eligible resolved or closed tickets.</small></span>
+                    </label>
+                    <label class="admin-staff-field" for="retention-days">
+                        <span>Retention period (days)</span>
+                        <input id="retention-days" name="retention_days" type="number" min="30" max="3650" value="{{ old('retention_days', $ticketRetentionDays) }}" required>
+                        <small>Minimum 30 days and maximum 3650 days.</small>
+                    </label>
+                    <div class="admin-retention-status">
+                        <div class="admin-retention-metric">
+                            <strong>{{ $ticketRetentionEligibleCount }}</strong>
+                            <span>eligible ticket(s)</span>
                         </div>
-                    </details>
+                        <div class="admin-retention-run-status">
+                            <small>
+                                @if ($ticketRetentionLastRun)
+                                    Last cleanup<br>{{ \Illuminate\Support\Carbon::parse($ticketRetentionLastRun)->timezone('Asia/Manila')->format('M j, Y g:i A') }}<br>{{ $ticketRetentionLastRemoved }} removed
+                                @else
+                                    No cleanup run yet
+                                @endif
+                            </small>
+                        </div>
+                    </div>
+                    <button class="admin-console-button" type="submit">Save ticket retention policy</button>
                 </form>
-                <form class="admin-staff-create-form admin-ticket-submission-form" action="{{ route('admin.system-settings.knowledge-base.update') }}" method="post">
+                <form class="admin-retention-actions" action="{{ route('admin.system-settings.ticket-retention.run') }}" method="post" onsubmit="return confirm('Apply the retention policy now? Eligible tickets will be soft-deleted and hidden from normal views.');">
                     @csrf
-                    @method('put')
-                    <input type="hidden" name="knowledge_base_enabled" value="0">
-                    <details class="admin-ticket-message-details" @if ($errors->hasAny(['knowledge_base_enabled', 'knowledge_base_message'])) open @endif>
-                        <summary class="admin-ticket-submission-summary">
-                            <span class="admin-setting-icon" aria-hidden="true">▤</span>
-                            <span class="admin-ticket-submission-copy">
-                                <strong>Knowledge base</strong>
-                                <small data-public-feature-description>{{ $knowledgeBaseEnabled ? 'Published self-service articles are available to visitors.' : 'Public knowledge-base access is paused.' }}</small>
-                            </span>
-                            <label class="admin-ticket-submission-switch" for="knowledge-base-enabled">
-                                <span class="admin-switch-control">
-                                    <input id="knowledge-base-enabled" name="knowledge_base_enabled" type="checkbox" value="1" role="switch" aria-label="Enable knowledge base" data-public-feature-toggle data-disable-title="Disable the knowledge base?" data-enabled-description="Published self-service articles are available to visitors." data-disabled-description="Public knowledge-base access is paused." data-disable-confirmation="Visitors will no longer be able to browse public articles." @checked((string) old('knowledge_base_enabled', $knowledgeBaseEnabled ? '1' : '0') === '1')>
-                                    <span class="admin-switch-track" aria-hidden="true"></span>
-                                </span>
-                            </label>
-                            <span class="admin-ticket-submission-switch-state {{ $knowledgeBaseEnabled ? '' : 'admin-access-state--inactive' }}" data-public-feature-state>{{ $knowledgeBaseEnabled ? 'Enabled' : 'Disabled' }}</span>
-                            <span class="admin-ticket-message-chevron-button" aria-hidden="true">
-                                <span class="admin-ticket-message-chevron"></span>
-                            </span>
-                        </summary>
-                        <div class="admin-ticket-message-content">
-                            <label class="admin-staff-field" for="knowledge-base-message">
-                                <span>Message shown while the knowledge base is unavailable</span>
-                                <textarea id="knowledge-base-message" name="knowledge_base_message" rows="3" maxlength="500" required>{{ old('knowledge_base_message', $knowledgeBaseMessage) }}</textarea>
-                            </label>
-                            <button class="admin-console-button" type="submit">Save knowledge base availability</button>
-                        </div>
-                    </details>
-                </form>
-                <form class="admin-staff-create-form admin-ticket-submission-form" action="{{ route('admin.system-settings.ticket-replies.update') }}" method="post">
-                    @csrf
-                    @method('put')
-                    <input type="hidden" name="ticket_replies_enabled" value="0">
-                    <details class="admin-ticket-message-details" @if ($errors->hasAny(['ticket_replies_enabled', 'ticket_replies_message'])) open @endif>
-                        <summary class="admin-ticket-submission-summary">
-                            <span class="admin-setting-icon" aria-hidden="true">↩</span>
-                            <span class="admin-ticket-submission-copy">
-                                <strong>Ticket replies</strong>
-                                <small data-public-feature-description>{{ $ticketRepliesEnabled ? 'Requesters can continue their verified ticket conversation.' : 'Requester replies are temporarily paused.' }}</small>
-                            </span>
-                            <label class="admin-ticket-submission-switch" for="ticket-replies-enabled">
-                                <span class="admin-switch-control">
-                                    <input id="ticket-replies-enabled" name="ticket_replies_enabled" type="checkbox" value="1" role="switch" aria-label="Enable ticket replies" data-public-feature-toggle data-disable-title="Disable ticket replies?" data-enabled-description="Requesters can continue their verified ticket conversation." data-disabled-description="Requester replies are temporarily paused." data-disable-confirmation="Requesters will not be able to respond to existing tickets." @checked((string) old('ticket_replies_enabled', $ticketRepliesEnabled ? '1' : '0') === '1')>
-                                    <span class="admin-switch-track" aria-hidden="true"></span>
-                                </span>
-                            </label>
-                            <span class="admin-ticket-submission-switch-state {{ $ticketRepliesEnabled ? '' : 'admin-access-state--inactive' }}" data-public-feature-state>{{ $ticketRepliesEnabled ? 'Enabled' : 'Disabled' }}</span>
-                            <span class="admin-ticket-message-chevron-button" aria-hidden="true">
-                                <span class="admin-ticket-message-chevron"></span>
-                            </span>
-                        </summary>
-                        <div class="admin-ticket-message-content">
-                            <label class="admin-staff-field" for="ticket-replies-message">
-                                <span>Message shown while ticket replies are unavailable</span>
-                                <textarea id="ticket-replies-message" name="ticket_replies_message" rows="3" maxlength="500" required>{{ old('ticket_replies_message', $ticketRepliesMessage) }}</textarea>
-                            </label>
-                            <button class="admin-console-button" type="submit">Save ticket replies availability</button>
-                        </div>
-                    </details>
+                    <button class="admin-console-button" type="submit" @disabled(! $ticketRetentionEnabled)>Run retention policy now</button>
                 </form>
             </section>
+
+            <section class="admin-console-card" id="operations-maintenance">
+                <header class="admin-console-card-heading">
+                    <div><span class="admin-page-eyebrow">OPERATIONS AND MAINTENANCE</span><h2>Database backup and reporting</h2><p>Create a database backup and receive scheduled operations health reports.</p></div>
+                </header>
+
+                <div class="admin-operations-backup-row">
+                    <p><strong>Last database backup:</strong>
+                        @if ($operationsBackupLastRun)
+                            {{ \Illuminate\Support\Carbon::parse($operationsBackupLastRun)->timezone('Asia/Manila')->format('M j, Y g:i A') }}
+                            @if ($operationsBackupLastFile) · {{ $operationsBackupLastFile }} @endif
+                        @else
+                            No backup has been created from Ticketech.
+                        @endif
+                    </p>
+                    <form action="{{ route('admin.system-settings.operations-backup.run') }}" method="post" onsubmit="return confirm('Create a database backup now?');">
+                        @csrf
+                        <button class="admin-console-button" type="submit">Create database backup now</button>
+                    </form>
+                </div>
+
+                <form class="admin-operations-report-form" action="{{ route('admin.system-settings.operations-report.update') }}" method="post">
+                    @csrf
+                    @method('put')
+                    <input type="hidden" name="report_enabled" value="0">
+                    <label class="admin-setting-row" for="operations-report-enabled">
+                        <input id="operations-report-enabled" name="report_enabled" type="checkbox" value="1" role="switch" @checked(old('report_enabled', $operationsReportEnabled ? '1' : '0') === '1')>
+                        <span><strong>Scheduled operations reports</strong><small>Send database, queue, application-log, and security health summaries.</small></span>
+                    </label>
+                    <label class="admin-staff-field" for="operations-report-frequency">
+                        <span>Frequency</span>
+                        <select id="operations-report-frequency" name="report_frequency" required>
+                            <option value="daily" @selected(old('report_frequency', $operationsReportFrequency) === 'daily')>Daily</option>
+                            <option value="weekly" @selected(old('report_frequency', $operationsReportFrequency) === 'weekly')>Weekly</option>
+                            <option value="monthly" @selected(old('report_frequency', $operationsReportFrequency) === 'monthly')>Monthly</option>
+                        </select>
+                    </label>
+                    <label class="admin-staff-field" for="operations-report-recipient">
+                        <span>Recipient email</span>
+                        <input id="operations-report-recipient" name="report_recipient" type="email" value="{{ old('report_recipient', $operationsReportRecipient) }}" maxlength="255">
+                    </label>
+                    <p><small>
+                        @if ($operationsReportLastSent)
+                            Last report sent: {{ \Illuminate\Support\Carbon::parse($operationsReportLastSent)->timezone('Asia/Manila')->format('M j, Y g:i A') }}
+                        @else
+                            No scheduled operations report has been sent yet.
+                        @endif
+                    </small></p>
+                    <button class="admin-console-button" type="submit">Save operations report settings</button>
+                </form>
+            </section>
+
+
         </div>
 
         <aside class="admin-settings-aside">

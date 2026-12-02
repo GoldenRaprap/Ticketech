@@ -15,3 +15,11 @@ Schedule::command('tickets:send-resolution-sla-alerts')
 Schedule::command('tickets:expire-pending-email-verifications')
     ->hourly()
     ->withoutOverlapping(30);
+
+Schedule::command('tickets:apply-retention-policy')
+    ->daily()
+    ->withoutOverlapping(60);
+
+Schedule::command('operations:send-scheduled-report')
+    ->daily()
+    ->withoutOverlapping(60);

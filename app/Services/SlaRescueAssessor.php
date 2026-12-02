@@ -13,12 +13,6 @@ class SlaRescueAssessor
 {
     public const MINIMUM_RISK_SCORE = 60;
 
-    private const DEADLINE_WINDOW_MINUTES = 120;
-
-    private const STAFF_INACTIVITY_MINUTES = 60;
-
-    private const HIGH_WORKLOAD_TICKET_COUNT = 5;
-
     /**
      * @var array<string, int>
      */
@@ -48,6 +42,8 @@ class SlaRescueAssessor
         'high_assignee_workload' => 'Assignee has five or more active tickets',
     ];
 
+    public function __construct(private SlaSettings $slaSettings) {}
+
     /**
      * @param  EloquentCollection<int, Ticket>  $tickets
      * @return array<int, array{
@@ -61,6 +57,7 @@ class SlaRescueAssessor
         TicketResolutionSla $resolutionSla,
     ): array {
         $now = CarbonImmutable::now('UTC');
+        $policy = $this->slaSettings->rescuePolicy();
         $ticketIds = $tickets->modelKeys();
         $assigneeIds = $tickets->pluck('assigned_to_user_id')->filter()->unique()->values();
         $workloadByAssignee = $this->activeWorkload($assigneeIds);
@@ -80,14 +77,14 @@ class SlaRescueAssessor
                     ? 0
                     : $resolutionSla->businessMinutesBetween($now, $ticket->resolution_warning_at);
 
-                if ($minutesUntilWarning <= self::DEADLINE_WINDOW_MINUTES) {
+                if ($minutesUntilWarning <= $policy['deadline_window_minutes']) {
                     $factors[] = 'deadline_approaching';
                 }
             }
 
             if (
                 $resolutionSla->businessMinutesBetween($lastRelevantActivityAt, $now)
-                >= self::STAFF_INACTIVITY_MINUTES
+                >= $policy['staff_inactivity_minutes']
             ) {
                 $factors[] = 'no_recent_staff_activity';
             }
@@ -96,7 +93,7 @@ class SlaRescueAssessor
                 $factors[] = 'unassigned';
             } elseif (
                 (int) $workloadByAssignee->get($ticket->assigned_to_user_id, 0)
-                >= self::HIGH_WORKLOAD_TICKET_COUNT
+                >= $policy['high_workload_ticket_count']
             ) {
                 $factors[] = 'high_assignee_workload';
             }

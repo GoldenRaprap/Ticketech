@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'ticket_number',
@@ -38,6 +39,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class Ticket extends Model
 {
+    use SoftDeletes;
+
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         if ($user->isAdmin() || ($user->isDepartmentAdmin() && $user->department_id !== null)) {

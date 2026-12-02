@@ -43,6 +43,12 @@ class AdminMailSettingsTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.system-settings'))
             ->assertOk()
+            ->assertSeeInOrder([
+                'id="availability"',
+                'id="service-hours"',
+                'id="email-delivery"',
+                'id="bot-protection"',
+            ], false)
             ->assertSee('Email sender settings')
             ->assertSee('name="from_address"', false)
             ->assertSee('name="from_name"', false)

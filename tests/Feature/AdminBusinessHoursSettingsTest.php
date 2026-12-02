@@ -30,7 +30,9 @@ class AdminBusinessHoursSettingsTest extends TestCase
             ->assertSee('data-time-hour', false)
             ->assertSee('value="59">59</option>', false)
             ->assertSee('name="opening_time"', false)
-            ->assertSee('name="closing_time"', false);
+            ->assertSee('name="closing_time"', false)
+            ->assertSee('data-sla-calendar', false)
+            ->assertDontSee('Open date');
 
         $this->actingAs($admin)
             ->put(route('admin.system-settings.business-hours.update'), [
@@ -64,6 +66,77 @@ class AdminBusinessHoursSettingsTest extends TestCase
             'event' => 'business_hours_updated',
             'description' => 'Updated the business hours used for resolution targets.',
         ]);
+    }
+
+    public function test_public_holidays_are_excluded_from_resolution_deadlines(): void
+    {
+        config(['app.display_timezone' => 'UTC', 'app.timezone' => 'UTC']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->travelTo('2026-11-06 16:00:00 UTC');
+        $ticket = $this->createTicket();
+
+        $this->actingAs($admin)
+            ->put(route('admin.system-settings.business-hours.update'), [
+                'opening_time' => '09:00',
+                'closing_time' => '17:00',
+                'holidays' => "2026-11-09\n2026-11-10",
+            ])
+            ->assertRedirect(route('admin.system-settings'))
+            ->assertSessionHas('status', 'Business hours updated.');
+
+        $this->assertDatabaseHas('system_settings', [
+            'setting' => 'sla.business_holidays',
+            'value' => '["2026-11-09","2026-11-10"]',
+        ]);
+        $this->assertSame(
+            '2026-11-11 16:00:00',
+            $ticket->fresh()->resolution_due_at->format('Y-m-d H:i:s'),
+        );
+    }
+
+    public function test_public_holiday_validation_rejects_invalid_dates(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->from(route('admin.system-settings'))
+            ->put(route('admin.system-settings.business-hours.update'), [
+                'opening_time' => '09:00',
+                'closing_time' => '17:00',
+                'holidays' => '2026-02-30',
+            ])
+            ->assertRedirect(route('admin.system-settings'))
+            ->assertSessionHasErrors([
+                'holidays' => 'Each public holiday must use a valid YYYY-MM-DD date.',
+            ]);
+
+        $this->assertDatabaseMissing('system_settings', ['setting' => 'sla.business_holidays']);
+    }
+
+    public function test_admin_can_mark_a_weekday_as_closed(): void
+    {
+        config(['app.display_timezone' => 'UTC', 'app.timezone' => 'UTC']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->travelTo('2026-11-06 16:00:00 UTC');
+        $ticket = $this->createTicket();
+
+        $this->actingAs($admin)
+            ->put(route('admin.system-settings.business-hours.update'), [
+                'opening_time' => '09:00',
+                'closing_time' => '17:00',
+                'holiday_dates' => ['2026-11-09'],
+            ])
+            ->assertRedirect(route('admin.system-settings'))
+            ->assertSessionHas('status', 'Business hours updated.');
+
+        $this->assertDatabaseHas('system_settings', [
+            'setting' => 'sla.business_holidays',
+            'value' => '["2026-11-09"]',
+        ]);
+        $this->assertSame(
+            '2026-11-10 16:00:00',
+            $ticket->fresh()->resolution_due_at->format('Y-m-d H:i:s'),
+        );
     }
 
     public function test_admin_cannot_save_business_hours_that_close_before_they_open(): void

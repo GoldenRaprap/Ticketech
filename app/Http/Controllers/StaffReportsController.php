@@ -7,6 +7,7 @@ use App\Models\KnowledgeArticle;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\SlaRescueAssessor;
+use App\Services\SlaSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -904,7 +905,11 @@ class StaffReportsController extends Controller
     {
         return $tickets
             ->whereIn('status', ['New', 'Assigned', 'In Progress'])
-            ->where('sla_risk_score', '>=', SlaRescueAssessor::MINIMUM_RISK_SCORE);
+            ->where(
+                'sla_risk_score',
+                '>=',
+                app(SlaSettings::class)->rescuePolicy()['minimum_risk_score'],
+            );
     }
 
     /**

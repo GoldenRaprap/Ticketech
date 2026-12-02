@@ -1,3 +1,20 @@
+document.querySelectorAll('[data-copy-public-link]').forEach((button) => {
+	button.addEventListener('click', async () => {
+		const link = button.dataset.copyPublicLink;
+
+		if (!link) {
+			return;
+		}
+
+		try {
+			await navigator.clipboard.writeText(link);
+			button.textContent = 'Public link copied';
+		} catch {
+			window.prompt('Copy this public attachment link:', link);
+		}
+	});
+});
+
 const configureFileDropZone = (dropzone, onDrop) => {
 	dropzone.addEventListener('dragover', (event) => {
 		event.preventDefault();
@@ -1483,3 +1500,278 @@ document.querySelectorAll('[data-ticket-comment-check]').forEach((conversation) 
 
 	window.setInterval(checkForNewReplies, 15000);
 });
+const initializeStaffSidebar = () => {
+	const staffShell = document.querySelector('[data-staff-shell]');
+
+	if (!(staffShell instanceof HTMLElement)) {
+		return;
+	}
+
+	const sidebarToggles = [...document.querySelectorAll('[data-sidebar-toggle]')];
+	const sidebarCloseButtons = [...document.querySelectorAll('[data-sidebar-close]')];
+	const mobileSidebar = window.matchMedia('(max-width: 820px)');
+	const sidebarPreferenceKey = 'ticketech.staff-sidebar-collapsed';
+	let isDesktopSidebarCollapsed = true;
+
+	try {
+		const savedPreference = window.localStorage.getItem(sidebarPreferenceKey);
+
+		if (savedPreference !== null) {
+			isDesktopSidebarCollapsed = savedPreference === 'true';
+		}
+	} catch (error) {
+		console.warn('Unable to read the saved sidebar preference.', error);
+	}
+
+	const applyDesktopSidebarPreference = () => {
+		staffShell.classList.toggle('sidebar-collapsed', isDesktopSidebarCollapsed);
+	};
+
+	const updateSidebarToggle = () => {
+		const isExpanded = mobileSidebar.matches
+			? staffShell.classList.contains('menu-open')
+			: !staffShell.classList.contains('sidebar-collapsed');
+
+		sidebarToggles.forEach((toggle) => {
+			if (!(toggle instanceof HTMLButtonElement)) {
+				return;
+			}
+
+			toggle.setAttribute('aria-expanded', String(isExpanded));
+			toggle.setAttribute(
+				'aria-label',
+				mobileSidebar.matches
+					? (isExpanded ? 'Close navigation' : 'Open navigation')
+					: (isExpanded ? 'Collapse sidebar' : 'Expand sidebar'),
+			);
+
+			toggle.querySelector('[data-sidebar-toggle-icon="menu"]')?.toggleAttribute('hidden', isExpanded);
+			toggle.querySelector('[data-sidebar-toggle-icon="arrow"]')?.toggleAttribute('hidden', !isExpanded);
+		});
+	};
+
+	const closeMobileSidebar = () => {
+		staffShell.classList.remove('menu-open');
+		updateSidebarToggle();
+	};
+
+	document.querySelectorAll('[data-sidebar-dropdown-toggle]').forEach((toggle) => {
+		toggle.addEventListener('click', () => {
+			const dropdown = toggle.closest('.sidebar-dropdown');
+
+			if (!(dropdown instanceof HTMLElement)) {
+				return;
+			}
+
+			document.querySelectorAll('.sidebar-dropdown.is-open').forEach((openDropdown) => {
+				if (openDropdown !== dropdown) {
+					openDropdown.classList.remove('is-open');
+					openDropdown
+						.querySelector('[data-sidebar-dropdown-toggle]')
+						?.setAttribute('aria-expanded', 'false');
+				}
+			});
+
+			const isExpanded = dropdown.classList.toggle('is-open');
+			toggle.setAttribute('aria-expanded', String(isExpanded));
+		});
+	});
+
+	sidebarToggles.forEach((toggle) => {
+		toggle.addEventListener('click', () => {
+			if (mobileSidebar.matches) {
+				staffShell.classList.toggle('menu-open');
+			} else {
+				staffShell.classList.toggle('sidebar-collapsed');
+				isDesktopSidebarCollapsed = staffShell.classList.contains('sidebar-collapsed');
+
+				document.querySelectorAll('.sidebar-dropdown.is-open').forEach((dropdown) => {
+					dropdown.classList.remove('is-open');
+					dropdown
+						.querySelector('[data-sidebar-dropdown-toggle]')
+						?.setAttribute('aria-expanded', 'false');
+				});
+
+				try {
+					window.localStorage.setItem(sidebarPreferenceKey, String(isDesktopSidebarCollapsed));
+				} catch (error) {
+					console.warn('Unable to save the sidebar preference.', error);
+				}
+			}
+
+			updateSidebarToggle();
+		});
+	});
+
+	sidebarCloseButtons.forEach((button) => {
+		button.addEventListener('click', closeMobileSidebar);
+	});
+
+	document.querySelectorAll('.staff-sidebar a[href]').forEach((link) => {
+		link.addEventListener('click', () => {
+			if (mobileSidebar.matches) {
+				closeMobileSidebar();
+			}
+		});
+	});
+
+	document.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape' && mobileSidebar.matches && staffShell.classList.contains('menu-open')) {
+			closeMobileSidebar();
+		}
+	});
+
+	const handleViewportChange = () => {
+		staffShell.classList.remove('menu-open');
+
+		if (mobileSidebar.matches) {
+			staffShell.classList.add('sidebar-collapsed');
+		} else {
+			applyDesktopSidebarPreference();
+		}
+
+		updateSidebarToggle();
+	};
+
+	if (typeof mobileSidebar.addEventListener === 'function') {
+		mobileSidebar.addEventListener('change', handleViewportChange);
+	} else {
+		mobileSidebar.addListener(handleViewportChange);
+	}
+
+	handleViewportChange();
+};
+
+initializeStaffSidebar();
+
+const initializeSlaCalendar = () => {
+	document.querySelectorAll('[data-sla-calendar]').forEach((calendar) => {
+		if (!(calendar instanceof HTMLElement)) {
+			return;
+		}
+
+		const grid = calendar.querySelector('[data-calendar-grid]');
+		const title = calendar.querySelector('[data-calendar-title]');
+		const hiddenInputs = calendar.querySelector('[data-calendar-hidden-inputs]');
+		if (
+			!(grid instanceof HTMLElement) ||
+			!(title instanceof HTMLElement) ||
+			!(hiddenInputs instanceof HTMLElement)
+		) {
+			return;
+		}
+
+		const parseDates = (value) => {
+			try {
+				const parsed = JSON.parse(value || '[]');
+				return Array.isArray(parsed) ? parsed.filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)) : [];
+			} catch {
+				return [];
+			}
+		};
+
+		let closedDates = new Set(parseDates(calendar.dataset.holidays));
+		const firstSavedDate = [...closedDates].sort()[0];
+		const initialDate = firstSavedDate ? new Date(`${firstSavedDate}T12:00:00`) : new Date();
+		let visibleMonth = new Date(initialDate.getFullYear(), initialDate.getMonth(), 1);
+
+		const formatDate = (date) => {
+			const year = date.getFullYear();
+			const month = String(date.getMonth() + 1).padStart(2, '0');
+			const day = String(date.getDate()).padStart(2, '0');
+			return `${year}-${month}-${day}`;
+		};
+
+		const renderHiddenInputs = () => {
+			hiddenInputs.replaceChildren();
+
+			[...closedDates].sort().forEach((date) => {
+				const input = document.createElement('input');
+				input.type = 'hidden';
+				input.name = 'holiday_dates[]';
+				input.value = date;
+				hiddenInputs.append(input);
+			});
+		};
+
+		const renderCalendar = () => {
+			title.textContent = visibleMonth.toLocaleDateString(undefined, {
+				month: 'long',
+				year: 'numeric',
+			});
+			grid.replaceChildren();
+
+			const year = visibleMonth.getFullYear();
+			const month = visibleMonth.getMonth();
+			const firstDay = new Date(year, month, 1).getDay();
+			const daysInMonth = new Date(year, month + 1, 0).getDate();
+			const today = new Date();
+			const todayDate = formatDate(today);
+
+			for (let index = 0; index < firstDay; index += 1) {
+				const blank = document.createElement('span');
+				blank.className = 'sla-calendar-day is-empty';
+				blank.setAttribute('aria-hidden', 'true');
+				grid.append(blank);
+			}
+
+			for (let day = 1; day <= daysInMonth; day += 1) {
+				const date = new Date(year, month, day, 12);
+				const dateString = formatDate(date);
+				const button = document.createElement('button');
+				const isClosed = closedDates.has(dateString);
+
+				button.type = 'button';
+				button.className = 'sla-calendar-day';
+				button.dataset.date = dateString;
+				button.textContent = String(day);
+				button.setAttribute('aria-label', date.toLocaleDateString(undefined, {
+					weekday: 'long',
+					month: 'long',
+					day: 'numeric',
+					year: 'numeric',
+				}));
+
+				if (isClosed) {
+					button.classList.add('is-holiday');
+					button.setAttribute('aria-pressed', 'true');
+				} else {
+					button.setAttribute('aria-pressed', 'false');
+				}
+
+				if (dateString === todayDate) {
+					button.classList.add('is-today');
+				}
+
+				button.addEventListener('click', () => {
+					if (closedDates.has(dateString)) {
+						closedDates.delete(dateString);
+					} else {
+						closedDates.add(dateString);
+					}
+
+					renderHiddenInputs();
+					renderCalendar();
+				});
+
+				grid.append(button);
+			}
+		};
+
+		calendar.querySelector('[data-calendar-prev]')?.addEventListener('click', () => {
+			visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() - 1, 1);
+			renderCalendar();
+		});
+
+		calendar.querySelector('[data-calendar-next]')?.addEventListener('click', () => {
+			visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1);
+			renderCalendar();
+		});
+
+		renderHiddenInputs();
+		renderCalendar();
+	});
+};
+
+initializeSlaCalendar();
+

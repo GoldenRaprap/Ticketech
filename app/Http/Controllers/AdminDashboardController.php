@@ -4,12 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\SystemOperationsHealth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class AdminDashboardController extends Controller
 {
-    public function __invoke(): View
+    public function __invoke(SystemOperationsHealth $operationsHealth): View
     {
         $openStatuses = ['New', 'Assigned', 'In Progress', 'Waiting for User', 'On Hold'];
 
@@ -22,6 +23,7 @@ class AdminDashboardController extends Controller
                 ->whereRaw("TRIM(requester_email) <> ''")
                 ->distinct()
                 ->count(DB::raw('LOWER(TRIM(requester_email))')),
+            'operationsHealth' => $operationsHealth->snapshot(),
         ]);
     }
 }

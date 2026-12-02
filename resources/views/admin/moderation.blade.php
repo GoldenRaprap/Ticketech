@@ -7,16 +7,16 @@
         <div>
             <span class="admin-page-eyebrow">ADMINISTRATION / CLIENT SAFETY</span>
             <h1>Client moderation</h1>
-            <p>Manage message-screening phrases, review staff reports and automatically flagged client messages, then manage warning or email-block decisions.</p>
+            <p>Manage message-screening phrases, review staff reports and automated spam blocks, then manage warning or email-block decisions.</p>
         </div>
-        <span class="admin-page-context"><span aria-hidden="true">●</span> Admin review required</span>
+        <span class="admin-page-context"><span aria-hidden="true">●</span> Review and automated blocks</span>
     </header>
 
     @if (session('status'))
         <div class="workspace-alert workspace-alert--success" role="status">{{ session('status') }}</div>
     @endif
 
-    @if ($errors->has('phrase') || $errors->has('reason') || $errors->has('is_active'))
+    @if ($errors->has('phrase') || $errors->has('reason') || $errors->has('is_active') || $errors->has('phrase_suggestion'))
         <div class="workspace-alert workspace-alert--error" role="alert">{{ $errors->first() }}</div>
     @endif
 
@@ -25,7 +25,7 @@
             <div>
                 <span class="admin-page-eyebrow">AUTOMATIC SCREENING</span>
                 <h2>Message screening phrases</h2>
-                <p>Active phrases are checked against new client tickets and requester replies. A match creates a report for admin review; it does not automatically warn or block the client.</p>
+                <p>Threatening and abusive matches create reports for admin review. A spam match automatically rejects the submission or reply and blocks that verified email until an admin clears it.</p>
             </div>
             <span class="admin-readonly-badge">{{ $conductPhrases->where('is_active', true)->count() }} active</span>
         </div>
@@ -36,17 +36,18 @@
                 <input type="text" name="phrase" maxlength="150" value="{{ old('phrase') }}" placeholder="Enter a phrase to detect" required>
             </label>
             <label class="workspace-field">
-                <span>Report category</span>
+                <span>Screening category</span>
                 <select name="reason" required>
                     <option value="">Select a category</option>
                     <option value="threatening" @selected(old('reason') === 'threatening')>Threatening</option>
                     <option value="abusive" @selected(old('reason') === 'abusive')>Abusive</option>
+                    <option value="spam" @selected(old('reason') === 'spam')>Spam (auto-block)</option>
                 </select>
             </label>
             <button class="workspace-button workspace-button--primary" type="submit">Add phrase</button>
         </form>
         <div class="admin-priority-rules-grid moderation-phrase-groups">
-            @foreach (['threatening' => 'Threatening', 'abusive' => 'Abusive'] as $reason => $label)
+            @foreach (['threatening' => 'Threatening', 'abusive' => 'Abusive', 'spam' => 'Spam (auto-block)'] as $reason => $label)
                 @php
                     $phrasesForReason = $conductPhrases->where('reason', $reason);
                     $activePhraseCount = $phrasesForReason->where('is_active', true)->count();
@@ -93,6 +94,41 @@
                     </details>
                 </div>
             @endforeach
+        </div>
+    </section>
+
+    <section class="admin-console-card">
+        <div class="admin-console-card-heading">
+            <div>
+                <span class="admin-page-eyebrow">REPORT-BASED SUGGESTIONS</span>
+                <h2>Suggested screening phrases</h2>
+                <p>Repeated phrases found across at least two tickets with reviewed, non-dismissed reports appear here for approval. Approval activates screening; spam phrases can automatically reject submissions and block the verified email.</p>
+            </div>
+            <span class="admin-readonly-badge">{{ $phraseSuggestions->count() }} pending</span>
+        </div>
+        <div class="moderation-report-list">
+            @forelse ($phraseSuggestions as $suggestion)
+                <article class="moderation-report admin-moderation-report">
+                    <div class="moderation-report-heading">
+                        <div>
+                            <strong>{{ $suggestion->phrase }}</strong>
+                            <p>{{ ucfirst($suggestion->reason) }} · Found across {{ $suggestion->report_count }} distinct reported tickets</p>
+                        </div>
+                    </div>
+                    <div class="moderation-actions">
+                        <form action="{{ route('admin.moderation.phrase-suggestions.approve', $suggestion) }}" method="post">
+                            @csrf
+                            <button class="workspace-button workspace-button--primary" type="submit">Approve and activate</button>
+                        </form>
+                        <form action="{{ route('admin.moderation.phrase-suggestions.dismiss', $suggestion) }}" method="post">
+                            @csrf
+                            <button class="workspace-button workspace-button--secondary" type="submit">Dismiss suggestion</button>
+                        </form>
+                    </div>
+                </article>
+            @empty
+                <div class="workspace-empty-state"><strong>No phrase suggestions yet</strong><p>Suggestions will appear when the same phrase is found across multiple reviewed tickets.</p></div>
+            @endforelse
         </div>
     </section>
 
@@ -166,7 +202,7 @@
                         <strong>{{ $moderation->email }}</strong>
                         <span class="status-pill status-pill--{{ $moderation->cleared_at ? 'resolved' : ($moderation->status === 'blocked' ? 'closed' : 'on-hold') }}">{{ $moderation->cleared_at ? 'Cleared' : ucfirst($moderation->status) }}</span>
                         <p>{{ $moderation->reason }}</p>
-                        <small>{{ $moderation->actedBy?->name ?? 'Administrator' }} · Updated {{ $moderation->updated_at->copy()->timezone(config('app.display_timezone'))->format('M j, Y') }}</small>
+                        <small>{{ $moderation->actedBy?->name ?? (str_starts_with($moderation->reason, 'Automatically blocked by spam screening.') ? 'Automatic spam screening' : 'Administrator') }} · Updated {{ $moderation->updated_at->copy()->timezone(config('app.display_timezone'))->format('M j, Y') }}</small>
                     </div>
                     @if (! $moderation->cleared_at)
                         <form action="{{ route('admin.moderation.clear', $moderation) }}" method="post">

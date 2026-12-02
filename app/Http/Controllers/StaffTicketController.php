@@ -19,6 +19,7 @@ use App\Services\ClientConductScreening;
 use App\Services\ImmediateNotificationSender;
 use App\Services\KnowledgeArticleSuggestionGenerator;
 use App\Services\SlaRescueAssessor;
+use App\Services\SlaSettings;
 use App\Services\TicketDepartmentClassifier;
 use App\Services\TicketNotificationRecipients;
 use App\Services\TicketPriorityClassifier;
@@ -214,9 +215,10 @@ class StaffTicketController extends Controller
             ->with('status', 'Ticket created successfully.');
     }
 
-    public function index(Request $request, TicketResolutionSla $resolutionSla): View
+    public function index(Request $request, TicketResolutionSla $resolutionSla, SlaSettings $slaSettings): View
     {
         $user = $request->user();
+        $slaRiskThreshold = $slaSettings->rescuePolicy()['minimum_risk_score'];
         $canViewAllDepartments = $user->isAdmin() || ($user->isDepartmentAdmin() && $user->department_id !== null);
         $requestedDepartmentId = $canViewAllDepartments
             ? $request->input('department_id')
@@ -323,9 +325,10 @@ class StaffTicketController extends Controller
             )
             ->orderByRaw(
                 "CASE WHEN status IN ('New', 'Assigned', 'In Progress') AND sla_risk_score >= ? THEN 0 ELSE 1 END",
-                [SlaRescueAssessor::MINIMUM_RISK_SCORE],
+                [$slaRiskThreshold],
             )
-            ->orderByRaw("CASE priority WHEN 'Urgent' THEN 0 WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 3 ELSE 4 END")
+            ->orderByRaw("CASE WHEN status IN ('Resolved', 'Closed') THEN COALESCE(last_resolved_at, resolved_at) END DESC")
+            ->orderByRaw("CASE WHEN status IN ('Resolved', 'Closed') THEN 4 ELSE CASE priority WHEN 'Urgent' THEN 0 WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 3 ELSE 4 END END")
             ->orderBy('created_at')
             ->orderBy('id')
             ->paginate(15)
@@ -333,7 +336,7 @@ class StaffTicketController extends Controller
 
         return view('staff.tickets', [
             'tickets' => $tickets,
-            'slaRiskThreshold' => SlaRescueAssessor::MINIMUM_RISK_SCORE,
+            'slaRiskThreshold' => $slaRiskThreshold,
             'filters' => $filters,
             'canFilterByDepartment' => $canViewAllDepartments,
             'departments' => $canViewAllDepartments
@@ -366,6 +369,7 @@ class StaffTicketController extends Controller
         Ticket $ticket,
         TicketWorkloadAssigner $workloadAssigner,
         TicketResolutionSla $resolutionSla,
+        SlaSettings $slaSettings,
     ): View {
         $this->ensureStaffCanViewTicket($request);
         $ticket->load([
@@ -407,7 +411,7 @@ class StaffTicketController extends Controller
             && ($ticket->assigned_to_user_id === null || $ticket->assigned_to_user_id === $user->id)
         );
         $isSlaAtRisk = in_array($ticket->status, ['New', 'Assigned', 'In Progress'], true)
-            && $ticket->sla_risk_score >= SlaRescueAssessor::MINIMUM_RISK_SCORE;
+            && $ticket->sla_risk_score >= $slaSettings->rescuePolicy()['minimum_risk_score'];
         $lastResolvedAt = $ticket->last_resolved_at ?? $ticket->resolved_at;
         $isSlaBreached = match (true) {
             $ticket->resolution_due_at === null => false,

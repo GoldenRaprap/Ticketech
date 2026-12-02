@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Mail\ClientConductWarning;
 use App\Models\ClientConductPhrase;
+use App\Models\ClientConductPhraseSuggestion;
 use App\Models\ClientModeration;
 use App\Models\TicketEvent;
 use App\Models\TicketMisuseReport;
 use App\Services\AuditActivityLogger;
+use App\Services\ClientConductPhraseSuggestionGenerator;
 use App\Services\ClientConductScreening;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +27,11 @@ class AdminModerationController extends Controller
         return view('admin.moderation', [
             'conductPhrases' => ClientConductPhrase::query()
                 ->orderBy('reason')
+                ->orderBy('phrase')
+                ->get(),
+            'phraseSuggestions' => ClientConductPhraseSuggestion::query()
+                ->where('status', 'pending')
+                ->orderByDesc('report_count')
                 ->orderBy('phrase')
                 ->get(),
             'reports' => TicketMisuseReport::query()
@@ -49,12 +56,12 @@ class AdminModerationController extends Controller
     ): RedirectResponse {
         $validated = $request->validate([
             'phrase' => ['required', 'string', 'max:150'],
-            'reason' => ['required', 'in:threatening,abusive'],
+            'reason' => ['required', 'in:threatening,abusive,spam'],
         ]);
         $request->merge(['phrase' => $conductScreening->normalizeText($validated['phrase'])]);
         $validated = $request->validate([
             'phrase' => ['required', 'string', 'max:150', Rule::unique('client_conduct_phrases', 'phrase')],
-            'reason' => ['required', 'in:threatening,abusive'],
+            'reason' => ['required', 'in:threatening,abusive,spam'],
         ]);
         $phrase = ClientConductPhrase::query()->create([
             'phrase' => $validated['phrase'],
@@ -81,7 +88,7 @@ class AdminModerationController extends Controller
     ): RedirectResponse {
         $validated = $request->validate([
             'phrase' => ['required', 'string', 'max:150'],
-            'reason' => ['required', 'in:threatening,abusive'],
+            'reason' => ['required', 'in:threatening,abusive,spam'],
         ]);
         $request->merge(['phrase' => $conductScreening->normalizeText($validated['phrase'])]);
         $validated = $request->validate([
@@ -91,7 +98,7 @@ class AdminModerationController extends Controller
                 'max:150',
                 Rule::unique('client_conduct_phrases', 'phrase')->ignore($phrase->id),
             ],
-            'reason' => ['required', 'in:threatening,abusive'],
+            'reason' => ['required', 'in:threatening,abusive,spam'],
         ]);
         $phrase->update($validated);
 
@@ -133,6 +140,7 @@ class AdminModerationController extends Controller
         Request $request,
         TicketMisuseReport $report,
         AuditActivityLogger $auditLogger,
+        ClientConductPhraseSuggestionGenerator $suggestionGenerator,
     ): RedirectResponse {
         $validated = $request->validate([
             'action' => ['required', 'in:warn,block,dismiss'],
@@ -140,7 +148,14 @@ class AdminModerationController extends Controller
 
         $email = Str::lower(trim($report->ticket->requester_email));
 
-        DB::transaction(function () use ($request, $report, $validated, $email, $auditLogger): void {
+        DB::transaction(function () use (
+            $request,
+            $report,
+            $validated,
+            $email,
+            $auditLogger,
+            $suggestionGenerator,
+        ): void {
             $report = TicketMisuseReport::query()
                 ->whereKey($report->id)
                 ->lockForUpdate()
@@ -198,6 +213,10 @@ class AdminModerationController extends Controller
                 $report,
                 ['action' => $validated['action']],
             );
+
+            if ($validated['action'] !== 'dismiss') {
+                $suggestionGenerator->refreshFromReviewedReports();
+            }
         });
 
         if ($validated['action'] === 'warn') {
@@ -205,6 +224,77 @@ class AdminModerationController extends Controller
         }
 
         return to_route('admin.moderation')->with('status', 'Client report review saved.');
+    }
+
+    public function approvePhraseSuggestion(
+        Request $request,
+        ClientConductPhraseSuggestion $suggestion,
+        AuditActivityLogger $auditLogger,
+    ): RedirectResponse {
+        DB::transaction(function () use ($request, $suggestion, $auditLogger): void {
+            $suggestion = ClientConductPhraseSuggestion::query()
+                ->whereKey($suggestion->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_unless($suggestion->status === 'pending', 404);
+
+            $phrase = ClientConductPhrase::query()
+                ->where('phrase', $suggestion->phrase)
+                ->lockForUpdate()
+                ->first();
+
+            if ($phrase !== null && $phrase->reason !== $suggestion->reason) {
+                throw ValidationException::withMessages([
+                    'phrase_suggestion' => 'This phrase already exists under a different screening category.',
+                ]);
+            }
+
+            if ($phrase === null) {
+                $phrase = ClientConductPhrase::query()->create([
+                    'phrase' => $suggestion->phrase,
+                    'reason' => $suggestion->reason,
+                    'is_active' => true,
+                ]);
+            } else {
+                $phrase->update(['is_active' => true]);
+            }
+
+            $suggestion->update(['status' => 'approved']);
+            $auditLogger->record(
+                $request,
+                'client_conduct_phrase_suggestion_approved',
+                'Approved and activated a suggested client conduct screening phrase.',
+                $phrase,
+                ['reason' => $phrase->reason, 'report_count' => $suggestion->report_count],
+            );
+        });
+
+        return to_route('admin.moderation')->with('status', 'Suggested screening phrase approved and activated.');
+    }
+
+    public function dismissPhraseSuggestion(
+        Request $request,
+        ClientConductPhraseSuggestion $suggestion,
+        AuditActivityLogger $auditLogger,
+    ): RedirectResponse {
+        DB::transaction(function () use ($request, $suggestion, $auditLogger): void {
+            $suggestion = ClientConductPhraseSuggestion::query()
+                ->whereKey($suggestion->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_unless($suggestion->status === 'pending', 404);
+
+            $suggestion->update(['status' => 'dismissed']);
+            $auditLogger->record(
+                $request,
+                'client_conduct_phrase_suggestion_dismissed',
+                'Dismissed a suggested client conduct screening phrase.',
+                $suggestion,
+                ['reason' => $suggestion->reason, 'report_count' => $suggestion->report_count],
+            );
+        });
+
+        return to_route('admin.moderation')->with('status', 'Screening phrase suggestion dismissed.');
     }
 
     public function clear(

@@ -261,6 +261,17 @@ class TicketController extends Controller
 
             $moderationWarning = $moderation?->status === 'warning';
             $payload = $lockedSubmission->payload;
+            $spamSignals = $conductScreening->blockIfSpam(
+                $lockedSubmission->requester_email,
+                $payload['subject']."\n".$payload['description'],
+            );
+
+            if ($spamSignals !== []) {
+                $lockedSubmission->delete();
+
+                return null;
+            }
+
             $requesterUserId = User::query()
                 ->whereKey($lockedSubmission->requester_user_id)
                 ->whereRaw('LOWER(email) = ?', [Str::lower($lockedSubmission->requester_email)])
@@ -766,6 +777,10 @@ class TicketController extends Controller
             return to_route('ticket.check')->with('ticket_lookup_failed', true);
         }
 
+        $request->session()->put('ticket_lookup_context', [
+            'ticket' => $ticket->ticket_number,
+            'email' => $validated['email'],
+        ]);
         $uploads = $request->file('attachment', []) ?? [];
         $storedAttachments = [];
 
@@ -779,11 +794,31 @@ class TicketController extends Controller
                 $notificationRecipients,
                 $notificationSender,
                 &$storedAttachments,
-            ): ?bool {
+            ): bool|string|null {
                 $lockedTicket = Ticket::query()->lockForUpdate()->findOrFail($ticket->getKey());
 
                 if (in_array($lockedTicket->status, ['Resolved', 'Closed'], true)) {
                     return null;
+                }
+
+                $email = Str::lower(trim($lockedTicket->requester_email));
+                $clientIsBlocked = ClientModeration::query()
+                    ->where('email', $email)
+                    ->where('status', 'blocked')
+                    ->whereNull('cleared_at')
+                    ->exists();
+
+                if ($clientIsBlocked) {
+                    return 'blocked';
+                }
+
+                $spamSignals = $conductScreening->blockIfSpam(
+                    $lockedTicket->requester_email,
+                    $validated['body'],
+                );
+
+                if ($spamSignals !== []) {
+                    return 'spam_blocked';
                 }
 
                 foreach ($uploads as $upload) {
@@ -881,19 +916,24 @@ class TicketController extends Controller
             throw $exception;
         }
 
-        if ($ticketWasResumed === null) {
-            $request->session()->put('ticket_lookup_context', [
-                'ticket' => $ticket->ticket_number,
-                'email' => $validated['email'],
-            ]);
+        if ($ticketWasResumed === 'spam_blocked') {
+            return to_route('ticket.check')->with(
+                'ticket_reply_error',
+                'This reply was blocked by automatic spam screening, and submissions from this email are now blocked. Contact PCU Helpdesk administration if you believe this is a mistake.',
+            );
+        }
 
+        if ($ticketWasResumed === 'blocked') {
+            return to_route('ticket.check')->with(
+                'ticket_reply_error',
+                'Replies from this email address are blocked. Contact PCU Helpdesk administration if you believe this is a mistake.',
+            );
+        }
+
+        if ($ticketWasResumed === null) {
             return to_route('ticket.check')->with('ticket_reply_error', 'Resolved or closed tickets can no longer accept replies or attachments.');
         }
 
-        $request->session()->put('ticket_lookup_context', [
-            'ticket' => $ticket->ticket_number,
-            'email' => $validated['email'],
-        ]);
         $request->session()->forget('ticket_lookup_failed');
 
         $message = $ticketWasResumed

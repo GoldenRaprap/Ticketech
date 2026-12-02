@@ -7,6 +7,7 @@ use App\Models\ClientModeration;
 use App\Models\Department;
 use App\Models\Ticket;
 use App\Models\TicketAttachment;
+use App\Models\TicketComment;
 use App\Models\TicketEvent;
 use App\Models\User;
 use App\Notifications\TicketEmailVerification;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class TicketWorkflowTest extends TestCase
@@ -1183,6 +1185,61 @@ class TicketWorkflowTest extends TestCase
             'ticket' => $ticket->ticket_number,
             'email' => 'jamie@example.edu',
         ])->assertOk();
+    }
+
+    public function test_signed_public_attachment_url_works_without_ticket_lookup(): void
+    {
+        Storage::fake('private');
+        $ticket = $this->createTicket();
+        Storage::disk('private')->put('ticket-attachments/public-proof.png', 'public image contents');
+        $attachment = TicketAttachment::create([
+            'ticket_id' => $ticket->id,
+            'original_name' => 'public-proof.png',
+            'disk' => 'private',
+            'path' => 'ticket-attachments/public-proof.png',
+            'mime_type' => 'image/png',
+            'size_bytes' => 19,
+        ]);
+        $url = URL::temporarySignedRoute(
+            'ticket.attachments.public-preview',
+            now()->addHour(),
+            ['attachment' => $attachment],
+        );
+
+        $this->get(route('ticket.attachments.public-preview', $attachment))->assertForbidden();
+        $this->get($url)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
+
+    public function test_signed_public_attachment_url_rejects_internal_note_attachment(): void
+    {
+        Storage::fake('private');
+        $ticket = $this->createTicket();
+        Storage::disk('private')->put('ticket-attachments/internal-proof.pdf', 'internal pdf contents');
+        $comment = TicketComment::create([
+            'ticket_id' => $ticket->id,
+            'author_name' => 'Helpdesk staff',
+            'body' => 'Internal evidence',
+            'is_internal' => true,
+        ]);
+        $attachment = TicketAttachment::create([
+            'ticket_id' => $ticket->id,
+            'comment_id' => $comment->id,
+            'original_name' => 'internal-proof.pdf',
+            'disk' => 'private',
+            'path' => 'ticket-attachments/internal-proof.pdf',
+            'mime_type' => 'application/pdf',
+            'size_bytes' => 21,
+        ]);
+        $url = URL::temporarySignedRoute(
+            'ticket.attachments.public-download',
+            now()->addHour(),
+            ['attachment' => $attachment],
+        );
+
+        $this->get($url)->assertNotFound();
     }
 
     public function test_client_can_reply_to_a_ticket_and_notifies_its_department_queue(): void

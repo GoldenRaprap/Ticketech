@@ -16,7 +16,11 @@
 
     <nav class="sidebar-nav">
         <a class="sidebar-link {{ request()->routeIs('staff.dashboard', 'admin.dashboard') ? 'active' : '' }}" href="{{ auth()->user()->isAdmin() ? route('admin.dashboard') : route('staff.dashboard') }}" title="Dashboard">
-            <span class="sidebar-icon" aria-hidden="true">⌂</span>
+            <span class="sidebar-icon" aria-hidden="true">
+                <svg data-sidebar-icon="dashboard" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="m3.5 10 8.5-6.5 8.5 6.5M5.5 9v10.5h13V9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </span>
             <span class="sidebar-link-label">Dashboard</span>
         </a>
 
@@ -145,10 +149,12 @@
                     </button>
                 </div>
                 <div class="sidebar-dropdown-links" id="system-settings-submenu">
-                    <a class="sidebar-dropdown-link" href="{{ route('admin.system-settings').'#availability' }}" title="Availability"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M3 10a7 7 0 1 1 2.1 5M3 14v-4h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 6v4l2.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Availability</span></a>
                     <a class="sidebar-dropdown-link" href="{{ route('admin.system-settings').'#email-delivery' }}" title="Email Delivery"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><rect x="2.5" y="4" width="15" height="12" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="m3.5 5 6.5 5 6.5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Email Delivery</span></a>
                     <a class="sidebar-dropdown-link" href="{{ route('admin.system-settings').'#bot-protection' }}" title="Bot Protection"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M10 2.5 16 5v4.7c0 3.6-2.3 6.3-6 7.8-3.7-1.5-6-4.2-6-7.8V5l6-2.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m7.5 9.5 1.7 1.7 3.5-3.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Bot Protection</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.system-settings').'#availability' }}" title="Availability"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M3 10a7 7 0 1 1 2.1 5M3 14v-4h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 6v4l2.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Availability</span></a>
                     <a class="sidebar-dropdown-link" href="{{ route('admin.system-settings').'#service-hours' }}" title="Service Hours"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M10 6v4l2.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Service Hours</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.system-settings').'#ticket-retention' }}" title="Ticket Retention"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M4 5.5h12v11H4zM7 5.5V3h6v2.5M7 9h6m-6 3h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Ticket Retention</span></a>
+                    <a class="sidebar-dropdown-link" href="{{ route('admin.system-settings').'#operations-maintenance' }}" title="Operations and Maintenance"><span class="sidebar-dropdown-link-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><ellipse cx="10" cy="4.5" rx="6.5" ry="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M3.5 4.5v5c0 1.4 2.9 2.5 6.5 2.5m6.5-7.5v3M3.5 9.5v5c0 1.4 2.9 2.5 6.5 2.5m6.5-7.5v3m-6.5-1v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Operations &amp; Maintenance</span></a>
                 </div>
                 </div>
             </div>

@@ -18,15 +18,19 @@
             <span class="admin-readonly-badge">{{ $events->total() }} matching events</span>
         </header>
 
-        <form class="admin-console-toolbar" action="{{ route('admin.audit-logs') }}" method="get" data-auto-submit-on-change>
+        <form class="admin-console-toolbar admin-audit-toolbar" action="{{ route('admin.audit-logs') }}" method="get" data-auto-submit-on-change>
             <label class="admin-search-field">
                 <span class="visually-hidden">Search activity</span>
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" stroke-width="1.7"/><path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
                 <input name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Search activity, target, or route" aria-label="Search activity">
             </label>
             <label class="admin-filter-field">
-                <span class="visually-hidden">Filter by date</span>
-                <input type="date" name="date" value="{{ $filters['date'] ?? '' }}" aria-label="Filter by date">
+                <span class="visually-hidden">Filter from date</span>
+                <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" aria-label="Filter from date">
+            </label>
+            <label class="admin-filter-field">
+                <span class="visually-hidden">Filter to date</span>
+                <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" aria-label="Filter to date">
             </label>
             <label class="admin-filter-field">
                 <span class="visually-hidden">Filter by user</span>
@@ -34,6 +38,24 @@
                     <option value="">All users</option>
                     @foreach ($actors as $actor)
                         <option value="{{ $actor->id }}" @selected((string) ($filters['actor'] ?? '') === (string) $actor->id)>{{ $actor->displayName() }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label class="admin-filter-field">
+                <span class="visually-hidden">Filter by event type</span>
+                <select name="event" aria-label="Filter by event type">
+                    <option value="">All event types</option>
+                    @foreach ($eventTypes as $eventType)
+                        <option value="{{ $eventType }}" @selected(($filters['event'] ?? '') === $eventType)>{{ \Illuminate\Support\Str::headline($eventType) }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label class="admin-filter-field">
+                <span class="visually-hidden">Filter by outcome</span>
+                <select name="outcome" aria-label="Filter by outcome">
+                    <option value="">All outcomes</option>
+                    @foreach (['completed', 'redirected', 'failed', 'exception'] as $outcome)
+                        <option value="{{ $outcome }}" @selected(($filters['outcome'] ?? '') === $outcome)>{{ \Illuminate\Support\Str::headline($outcome) }}</option>
                     @endforeach
                 </select>
             </label>
@@ -76,18 +98,22 @@
                             </td>
                             <td class="admin-audit-description">
                                 {{ $event->description }}
-                                @if (! empty($event->properties['before']) || ! empty($event->properties['after']))
-                                    <small>
-                                        @foreach (($event->properties['before'] ?? []) as $field => $value)
-                                            {{ \Illuminate\Support\Str::headline($field) }}: {{ $value }} →
-                                        @endforeach
-                                        @foreach (($event->properties['after'] ?? []) as $field => $value)
-                                            {{ $value }}@if (! $loop->last) · @endif
-                                        @endforeach
-                                    </small>
-                                @elseif (isset($event->properties['outcome']))
-                                    <small>Outcome: {{ \Illuminate\Support\Str::headline($event->properties['outcome']) }}{{ isset($event->properties['response_status']) ? ' · HTTP '.$event->properties['response_status'] : '' }}</small>
-                                @endif
+                                <details class="admin-audit-details">
+                                    <summary>View audit details</summary>
+                                    <dl>
+                                        <dt>Event key</dt><dd>{{ $event->event }}</dd>
+                                        <dt>Subject</dt><dd>{{ $event->subject_name ?? '—' }}</dd>
+                                        <dt>Subject type</dt><dd>{{ $event->subject_type ?? '—' }}{{ $event->subject_id ? ' #'.$event->subject_id : '' }}</dd>
+                                        <dt>Route</dt><dd>{{ $event->route_name ?? '—' }}</dd>
+                                        <dt>Request</dt><dd>{{ $event->request_method ?? '—' }}{{ isset($event->properties['response_status']) ? ' · HTTP '.$event->properties['response_status'] : '' }}</dd>
+                                        <dt>Outcome</dt><dd>{{ isset($event->properties['outcome']) ? \Illuminate\Support\Str::headline($event->properties['outcome']) : '—' }}</dd>
+                                        <dt>User agent</dt><dd>{{ $event->user_agent ?: '—' }}</dd>
+                                        @if (! empty($event->properties))
+                                            <dt>Recorded properties</dt>
+                                            <dd><pre>{{ json_encode($event->properties, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre></dd>
+                                        @endif
+                                    </dl>
+                                </details>
                             </td>
                         </tr>
                     @empty

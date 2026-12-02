@@ -1,11 +1,10 @@
 # Ticketech: PCU EdTech Helpdesk
 
-Ticketech is a web-based EdTech helpdesk support and ticketing system for
-Philippine Christian University. It provides public help-center screens and a
-staff-facing helpdesk interface, backed by ticketing-related database tables
-and initial department/category seed data. The current routes render the
-interface; ticket submission, authentication, and staff actions still need to
-be connected to application workflows.
+Ticketech is a Laravel 13 web-based EdTech helpdesk and ticketing system for
+Philippine Christian University. It includes public ticket submission and
+email verification, staff ticket workflows and notifications, department
+routing, knowledge-base articles and reviews, SLA tracking, moderation,
+administration, reports, system settings, and searchable audit logs.
 
 ## Requirements
 
@@ -81,6 +80,21 @@ composer run dev
 Then open <http://localhost:8000>. `npm run dev` by itself only starts Vite; it
 does not serve the Laravel application. In PowerShell, if direct `npm` commands
 are blocked by the script execution policy, use `npm.cmd` instead.
+
+## Scheduled operations
+
+The Laravel scheduler runs recurring SLA alerts, pending-email expiry,
+ticket-retention cleanup, and scheduled operations reports. In production,
+configure a single cron entry to invoke `php artisan schedule:run` every minute.
+
+For background email and queue processing, start a queue worker:
+
+```sh
+php artisan queue:work
+```
+
+Run `php artisan migrate` after pulling database changes and
+`php artisan optimize:clear` if configuration or routes appear stale.
 
 ## Project structure
 

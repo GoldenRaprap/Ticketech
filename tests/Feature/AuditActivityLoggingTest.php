@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Department;
 use App\Models\TicketEvent;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -120,6 +121,45 @@ class AuditActivityLoggingTest extends TestCase
         );
     }
 
+    public function test_audit_log_filters_by_event_outcome_and_date_range(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $inside = TicketEvent::create([
+            'event' => 'login_failed',
+            'description' => 'A failed sign-in inside the selected range.',
+            'properties' => ['outcome' => 'failed', 'response_status' => 401],
+        ]);
+        $inside->forceFill([
+            'created_at' => '2026-11-10 04:00:00',
+            'updated_at' => '2026-11-10 04:00:00',
+        ])->save();
+
+        $outside = TicketEvent::create([
+            'event' => 'login_succeeded',
+            'description' => 'A successful sign-in outside the selected range.',
+            'properties' => ['outcome' => 'completed', 'response_status' => 200],
+        ]);
+        $outside->forceFill([
+            'created_at' => '2026-11-12 04:00:00',
+            'updated_at' => '2026-11-12 04:00:00',
+        ])->save();
+
+        $response = $this->actingAs($admin)
+            ->get(route('admin.audit-logs', [
+                'event' => 'login_failed',
+                'outcome' => 'failed',
+                'date_from' => '2026-11-09',
+                'date_to' => '2026-11-10',
+            ]))
+            ->assertOk()
+            ->assertSee('A failed sign-in inside the selected range.')
+            ->assertDontSee('A successful sign-in outside the selected range.')
+            ->assertSee('View audit details');
+
+        $this->assertSame([$inside->id], $response->viewData('events')->getCollection()->modelKeys());
+    }
+
     public function test_staff_attempts_to_open_admin_pages_are_recorded_as_denied(): void
     {
         $staff = User::factory()->create(['role' => 'staff']);
@@ -138,22 +178,23 @@ class AuditActivityLoggingTest extends TestCase
         $this->assertSame(403, $event->properties['response_status']);
     }
 
-    public function test_staff_account_changes_record_safe_before_and_after_values(): void
+    public function test_staff_department_changes_record_safe_before_and_after_values(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
+        $formerDepartment = Department::factory()->create(['name' => 'Registrar']);
+        $newDepartment = Department::factory()->create(['name' => 'Student Affairs']);
         $staff = User::factory()->create([
             'name' => 'Current Staff',
             'email' => 'current.staff@example.edu',
             'role' => 'staff',
             'employment_status' => 'active',
+            'department_id' => $formerDepartment->id,
         ]);
 
         $this->actingAs($admin)->put(route('admin.users.update', $staff), [
             'staff' => [
                 $staff->id => [
-                    'name' => 'Former Staff',
-                    'email' => 'former.staff@example.edu',
-                    'employment_status' => 'inactive',
+                    'department_id' => $newDepartment->id,
                 ],
             ],
         ])->assertRedirect(route('admin.users'));
@@ -163,10 +204,8 @@ class AuditActivityLoggingTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame($staff->id, (int) $event->subject_id);
-        $this->assertSame('Current Staff', $event->properties['before']['name']);
-        $this->assertSame('active', $event->properties['before']['employment_status']);
-        $this->assertSame('Former Staff', $event->properties['after']['name']);
-        $this->assertSame('inactive', $event->properties['after']['employment_status']);
+        $this->assertSame($formerDepartment->id, $event->properties['before']['department_id']);
+        $this->assertSame($newDepartment->id, $event->properties['after']['department_id']);
         $this->assertArrayNotHasKey('password', $event->properties['before']);
         $this->assertArrayNotHasKey('password', $event->properties['after']);
     }

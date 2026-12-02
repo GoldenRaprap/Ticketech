@@ -21,6 +21,20 @@
                     <strong>{{ $attachment->original_name }}</strong>
                     <small>{{ $attachment->size_bytes ? number_format($attachment->size_bytes / 1024, 0).' KB' : 'Attachment' }}</small>
                 </div>
+                @if ($publicShareable ?? false)
+                    @php($publicPreviewUrl = \Illuminate\Support\Facades\URL::temporarySignedRoute(
+                        'ticket.attachments.public-preview',
+                        now()->addHours(24),
+                        ['attachment' => $attachment],
+                    ))
+                    @php($publicDownloadUrl = \Illuminate\Support\Facades\URL::temporarySignedRoute(
+                        'ticket.attachments.public-download',
+                        now()->addHours(24),
+                        ['attachment' => $attachment],
+                    ))
+                    <a class="message-attachment-open" href="{{ $publicPreviewUrl }}" target="_blank" rel="noopener">Open public link</a>
+                    <button class="message-attachment-copy-link" type="button" data-copy-public-link="{{ $publicDownloadUrl }}">Copy public link</button>
+                @endif
                 @if ($staffView)
                     <a class="message-attachment-download" href="{{ route('staff.ticket-attachments.download', [$ticket, $attachment]) }}">Download</a>
                 @else

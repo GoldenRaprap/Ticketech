@@ -115,6 +115,7 @@
                             'previewRouteName' => 'staff.ticket-attachments.preview',
                             'staffView' => true,
                             'ticket' => $ticket,
+                            'publicShareable' => true,
                         ])
                     </div>
                 @endif
@@ -167,6 +168,7 @@
                                     'previewRouteName' => 'staff.ticket-attachments.preview',
                                     'staffView' => true,
                                     'ticket' => $ticket,
+                                    'publicShareable' => ! $comment->is_internal,
                                 ])
                             </div>
                         </article>

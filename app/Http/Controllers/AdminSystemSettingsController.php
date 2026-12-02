@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Services\AuditActivityLogger;
 use App\Services\PublicFeatureAvailability;
 use App\Services\SlaSettings;
+use App\Services\SystemOperationsHealth;
 use App\Services\TicketEmailAvailability;
 use App\Services\TicketResolutionSla;
+use App\Services\TicketRetentionPolicy;
 use App\Services\TicketSubmissionSettings;
 use App\Services\TurnstileVerifier;
 use Illuminate\Http\RedirectResponse;
@@ -19,8 +21,11 @@ use Illuminate\View\View;
 
 class AdminSystemSettingsController extends Controller
 {
-    public function index(SlaSettings $slaSettings, TurnstileVerifier $turnstileVerifier): View
-    {
+    public function index(
+        SlaSettings $slaSettings,
+        TurnstileVerifier $turnstileVerifier,
+        TicketRetentionPolicy $retentionPolicy,
+    ): View {
         $settings = DB::table('system_settings')
             ->whereIn('setting', [
                 'mail.default',
@@ -41,6 +46,16 @@ class AdminSystemSettingsController extends Controller
                 PublicFeatureAvailability::TICKET_REPLIES_MESSAGE,
                 TicketEmailAvailability::DELIVERY_STATUS_SETTING,
                 TicketEmailAvailability::DELIVERY_MESSAGE_SETTING,
+                TicketRetentionPolicy::ENABLED_SETTING,
+                TicketRetentionPolicy::DAYS_SETTING,
+                TicketRetentionPolicy::LAST_RUN_SETTING,
+                TicketRetentionPolicy::LAST_REMOVED_SETTING,
+                'operations.backup.last_run',
+                'operations.backup.last_file',
+                'operations.report.enabled',
+                'operations.report.frequency',
+                'operations.report.recipient',
+                'operations.report.last_sent',
             ])
             ->pluck('value', 'setting');
         $mailer = config('mail.default');
@@ -98,6 +113,18 @@ class AdminSystemSettingsController extends Controller
                 PublicFeatureAvailability::DEFAULT_TICKET_REPLIES_MESSAGE,
             ),
             'businessHours' => $slaSettings->businessHours(),
+            'closedDates' => $slaSettings->holidays(),
+            'ticketRetentionEnabled' => $retentionPolicy->isEnabled(),
+            'ticketRetentionDays' => $retentionPolicy->days(),
+            'ticketRetentionEligibleCount' => $retentionPolicy->eligibleCount(),
+            'ticketRetentionLastRun' => $retentionPolicy->lastRun(),
+            'ticketRetentionLastRemoved' => $retentionPolicy->lastRemoved(),
+            'operationsBackupLastRun' => $settings->get('operations.backup.last_run'),
+            'operationsBackupLastFile' => $settings->get('operations.backup.last_file'),
+            'operationsReportEnabled' => $settings->get('operations.report.enabled', '0') === '1',
+            'operationsReportFrequency' => $settings->get('operations.report.frequency', 'weekly'),
+            'operationsReportRecipient' => $settings->get('operations.report.recipient'),
+            'operationsReportLastSent' => $settings->get('operations.report.last_sent'),
         ]);
     }
 
@@ -110,6 +137,9 @@ class AdminSystemSettingsController extends Controller
         $validator = Validator::make($request->all(), [
             'opening_time' => ['required', 'date_format:H:i'],
             'closing_time' => ['required', 'date_format:H:i'],
+            'holidays' => ['nullable', 'string', 'max:10000'],
+            'holiday_dates' => ['nullable', 'array'],
+            'holiday_dates.*' => ['nullable', 'date_format:Y-m-d'],
         ]);
         $validator->after(function (\Illuminate\Validation\Validator $validator) use ($request): void {
             if ($validator->errors()->hasAny(['opening_time', 'closing_time'])) {
@@ -126,8 +156,30 @@ class AdminSystemSettingsController extends Controller
             'opening_time' => $validated['opening_time'],
             'closing_time' => $validated['closing_time'],
         ];
+        $holidayDates = array_values(array_filter(array_map(
+            'trim',
+            array_merge(
+                preg_split('/\r\n|\r|\n/', (string) ($validated['holidays'] ?? '')),
+                $validated['holiday_dates'] ?? [],
+            ),
+        )));
+        foreach ($holidayDates as $holidayDate) {
+            $parsedHoliday = \DateTimeImmutable::createFromFormat('!Y-m-d', $holidayDate);
+            $errors = \DateTimeImmutable::getLastErrors();
+
+            if (
+                preg_match('/^\d{4}-\d{2}-\d{2}$/D', $holidayDate) !== 1
+                || $parsedHoliday === false
+                || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+            ) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['holidays' => 'Each public holiday must use a valid YYYY-MM-DD date.']);
+            }
+        }
 
         $slaSettings->updateBusinessHours($updatedBusinessHours);
+        $slaSettings->updateHolidays($holidayDates);
         $resolutionSla->refreshOpenTickets();
 
         $auditLogger->record(
@@ -206,6 +258,147 @@ class AdminSystemSettingsController extends Controller
         return to_route('admin.system-settings')->with(
             'status',
             $isOpen ? 'Public ticket submission is open.' : 'Public ticket submission is paused.',
+        );
+    }
+
+    public function updateTicketRetention(
+        Request $request,
+        AuditActivityLogger $auditLogger,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'retention_enabled' => ['required', 'boolean'],
+            'retention_days' => ['required', 'integer', 'between:30,3650'],
+        ]);
+
+        $enabled = (bool) $validated['retention_enabled'];
+        $settings = [
+            TicketRetentionPolicy::ENABLED_SETTING => $enabled ? '1' : '0',
+            TicketRetentionPolicy::DAYS_SETTING => (string) $validated['retention_days'],
+        ];
+
+        DB::transaction(function () use ($settings): void {
+            foreach ($settings as $setting => $value) {
+                DB::table('system_settings')->updateOrInsert(
+                    ['setting' => $setting],
+                    ['value' => $value, 'created_at' => now(), 'updated_at' => now()],
+                );
+            }
+        });
+
+        $auditLogger->record(
+            $request,
+            'ticket_retention_policy_updated',
+            $enabled
+                ? 'Enabled automatic ticket retention policy.'
+                : 'Disabled automatic ticket retention policy.',
+            properties: [
+                'retention_enabled' => $enabled,
+                'retention_days' => $validated['retention_days'],
+            ],
+        );
+
+        return to_route('admin.system-settings')->with(
+            'status',
+            $enabled
+                ? "Ticket retention enabled for {$validated['retention_days']} days."
+                : 'Ticket retention policy disabled.',
+        );
+    }
+
+    public function runTicketRetention(
+        Request $request,
+        AuditActivityLogger $auditLogger,
+        TicketRetentionPolicy $retentionPolicy,
+    ): RedirectResponse {
+        if (! $retentionPolicy->isEnabled()) {
+            return to_route('admin.system-settings')->with(
+                'status',
+                'Enable the ticket retention policy before running it.',
+            );
+        }
+
+        $removed = $retentionPolicy->apply();
+
+        $auditLogger->record(
+            $request,
+            'ticket_retention_policy_applied',
+            "Applied the ticket retention policy and soft-deleted {$removed} ticket(s).",
+            properties: [
+                'retention_days' => $retentionPolicy->days(),
+                'removed_count' => $removed,
+            ],
+        );
+
+        return to_route('admin.system-settings')->with(
+            'status',
+            "Retention policy applied. {$removed} ticket(s) soft-deleted.",
+        );
+    }
+
+    public function runDatabaseBackup(
+        Request $request,
+        AuditActivityLogger $auditLogger,
+        SystemOperationsHealth $operationsHealth,
+    ): RedirectResponse {
+        $result = $operationsHealth->createDatabaseBackup();
+
+        $auditLogger->record(
+            $request,
+            'database_backup_'.($result['success'] ? 'created' : 'failed'),
+            $result['message'],
+            properties: [
+                'filename' => $result['filename'] ?? null,
+                'success' => $result['success'],
+            ],
+        );
+
+        return to_route('admin.system-settings')->with(
+            $result['success'] ? 'status' : 'warning',
+            $result['message'],
+        );
+    }
+
+    public function updateOperationsReport(
+        Request $request,
+        AuditActivityLogger $auditLogger,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'report_enabled' => ['required', 'boolean'],
+            'report_frequency' => ['required', 'in:daily,weekly,monthly'],
+            'report_recipient' => ['nullable', 'email', 'max:255'],
+        ]);
+
+        if ((bool) $validated['report_enabled'] && empty($validated['report_recipient'])) {
+            return back()->withErrors(['report_recipient' => 'A recipient email is required when scheduled reports are enabled.']);
+        }
+
+        $settings = [
+            'operations.report.enabled' => (bool) $validated['report_enabled'] ? '1' : '0',
+            'operations.report.frequency' => $validated['report_frequency'],
+            'operations.report.recipient' => trim((string) ($validated['report_recipient'] ?? '')),
+        ];
+
+        DB::transaction(function () use ($settings): void {
+            foreach ($settings as $setting => $value) {
+                DB::table('system_settings')->updateOrInsert(
+                    ['setting' => $setting],
+                    ['value' => $value, 'created_at' => now(), 'updated_at' => now()],
+                );
+            }
+        });
+
+        $auditLogger->record(
+            $request,
+            'operations_report_settings_updated',
+            'Updated scheduled operations report settings.',
+            properties: $settings,
+        );
+
+        return to_route('admin.system-settings')->with(
+            'status',
+            (bool) $validated['report_enabled']
+                ? 'Scheduled operations reports enabled.'
+                : 'Scheduled operations reports disabled.',
         );
     }
 
