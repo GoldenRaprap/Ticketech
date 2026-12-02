@@ -479,7 +479,7 @@
 
             <section class="admin-console-card" id="operations-maintenance">
                 <header class="admin-console-card-heading">
-                    <div><span class="admin-page-eyebrow">OPERATIONS AND MAINTENANCE</span><h2>Database backup and reporting</h2><p>Create a database backup and receive scheduled operations health reports.</p></div>
+                    <div><span class="admin-page-eyebrow">OPERATIONS AND MAINTENANCE</span><h2>Database backup</h2><p>Create and download a database backup.</p></div>
                 </header>
 
                 <div class="admin-operations-backup-row">
@@ -491,41 +491,69 @@
                             No backup has been created from Ticketech.
                         @endif
                     </p>
-                    <form action="{{ route('admin.system-settings.operations-backup.run') }}" method="post" onsubmit="return confirm('Create a database backup now?');">
-                        @csrf
-                        <button class="admin-console-button" type="submit">Create database backup now</button>
-                    </form>
+                    <div>
+                        @if ($operationsBackupLastFile && is_file(storage_path('app/backups/'.basename($operationsBackupLastFile))))
+                            <a class="admin-console-button admin-console-button--export" href="{{ route('admin.system-settings.operations-backup.download') }}">Download backup</a>
+                        @endif
+                        <form action="{{ route('admin.system-settings.operations-backup.run') }}" method="post" onsubmit="return confirm('Create a database backup now?');">
+                            @csrf
+                            <button class="admin-console-button" type="submit">Create database backup now</button>
+                        </form>
+                    </div>
                 </div>
 
-                <form class="admin-operations-report-form" action="{{ route('admin.system-settings.operations-report.update') }}" method="post">
-                    @csrf
-                    @method('put')
-                    <input type="hidden" name="report_enabled" value="0">
-                    <label class="admin-setting-row" for="operations-report-enabled">
-                        <input id="operations-report-enabled" name="report_enabled" type="checkbox" value="1" role="switch" @checked(old('report_enabled', $operationsReportEnabled ? '1' : '0') === '1')>
-                        <span><strong>Scheduled operations reports</strong><small>Send database, queue, application-log, and security health summaries.</small></span>
-                    </label>
-                    <label class="admin-staff-field" for="operations-report-frequency">
-                        <span>Frequency</span>
-                        <select id="operations-report-frequency" name="report_frequency" required>
-                            <option value="daily" @selected(old('report_frequency', $operationsReportFrequency) === 'daily')>Daily</option>
-                            <option value="weekly" @selected(old('report_frequency', $operationsReportFrequency) === 'weekly')>Weekly</option>
-                            <option value="monthly" @selected(old('report_frequency', $operationsReportFrequency) === 'monthly')>Monthly</option>
-                        </select>
-                    </label>
-                    <label class="admin-staff-field" for="operations-report-recipient">
-                        <span>Recipient email</span>
-                        <input id="operations-report-recipient" name="report_recipient" type="email" value="{{ old('report_recipient', $operationsReportRecipient) }}" maxlength="255">
-                    </label>
-                    <p><small>
-                        @if ($operationsReportLastSent)
-                            Last report sent: {{ \Illuminate\Support\Carbon::parse($operationsReportLastSent)->timezone('Asia/Manila')->format('M j, Y g:i A') }}
-                        @else
-                            No scheduled operations report has been sent yet.
-                        @endif
-                    </small></p>
-                    <button class="admin-console-button" type="submit">Save operations report settings</button>
-                </form>
+                <div id="failed-queue-jobs" class="admin-failed-jobs">
+                    <header class="admin-console-card-heading">
+                        <div><span class="admin-page-eyebrow">QUEUE MANAGEMENT</span><h2>Failed jobs</h2><p>Retry or clear background jobs that could not complete.</p></div>
+                        <span class="admin-readonly-badge">{{ $failedJobs->count() }} shown</span>
+                    </header>
+
+                    @if ($failedJobs->isNotEmpty())
+                        <div class="admin-failed-job-actions">
+                            <form action="{{ route('admin.system-settings.failed-jobs.retry-all') }}" method="post">
+                                @csrf
+                                <button class="admin-console-button" type="submit">Retry all failed jobs</button>
+                            </form>
+                            <form action="{{ route('admin.system-settings.failed-jobs.clear-all') }}" method="post" onsubmit="return confirm('Clear all failed queue jobs?');">
+                                @csrf
+                                @method('delete')
+                                <button class="admin-console-button admin-console-button--danger" type="submit">Clear all failed jobs</button>
+                            </form>
+                        </div>
+                        <div class="admin-table-wrap">
+                            <table class="admin-console-table">
+                                <thead><tr><th>ID</th><th>Queue</th><th>Failed at</th><th>Exception</th><th>Actions</th></tr></thead>
+                                <tbody>
+                                    @foreach ($failedJobs as $failedJob)
+                                        <tr>
+                                            <td>{{ $failedJob->id }}</td>
+                                            <td>{{ $failedJob->queue ?: 'default' }}</td>
+                                            <td>{{ \Illuminate\Support\Carbon::parse($failedJob->failed_at)->timezone('Asia/Manila')->format('M j, Y g:i A') }}</td>
+                                            <td><small title="{{ $failedJob->exception }}">{{ str($failedJob->exception)->limit(180) }}</small></td>
+                                            <td>
+                                                <form action="{{ route('admin.system-settings.failed-jobs.retry', $failedJob->id) }}" method="post">
+                                                    @csrf
+                                                    <button class="admin-console-button" type="submit">Retry</button>
+                                                </form>
+                                                <form action="{{ route('admin.system-settings.failed-jobs.clear', $failedJob->id) }}" method="post" onsubmit="return confirm('Clear this failed job?');">
+                                                    @csrf
+                                                    @method('delete')
+                                                    <button class="admin-console-button admin-console-button--danger" type="submit">Clear</button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @else
+                        <p>No failed queue jobs.</p>
+                    @endif
+                </div>
+
+                @if (is_file(storage_path('logs/laravel.log')))
+                    <p><a class="admin-console-button admin-console-button--export" href="{{ route('admin.system-settings.application-log.download') }}">Download application log</a></p>
+                @endif
             </section>
 
 

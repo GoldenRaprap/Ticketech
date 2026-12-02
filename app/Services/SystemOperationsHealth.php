@@ -31,6 +31,19 @@ class SystemOperationsHealth
         $pendingJobs = Schema::hasTable('jobs') ? DB::table('jobs')->count() : 0;
         $failedJobs = Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : 0;
         $pendingMigrationCount = $this->pendingMigrationCount();
+        $diskUsedBytes = max(0, ($totalBytes === false ? 0 : (int) $totalBytes) - ($freeBytes === false ? 0 : (int) $freeBytes));
+        $diskUsagePercent = $totalBytes && $totalBytes !== false
+            ? (int) round(($diskUsedBytes / (int) $totalBytes) * 100)
+            : 0;
+        $backupFilename = DB::table('system_settings')
+            ->where('setting', 'operations.backup.last_file')
+            ->value('value');
+        $backupLastRun = DB::table('system_settings')
+            ->where('setting', 'operations.backup.last_run')
+            ->value('value');
+        $backupPath = is_string($backupFilename)
+            ? storage_path('app/backups/'.basename($backupFilename))
+            : null;
 
         $failedLogins = TicketEvent::query()
             ->where('event', 'login_failed')
@@ -56,6 +69,8 @@ class SystemOperationsHealth
             'disk' => [
                 'free_bytes' => $freeBytes === false ? 0 : $freeBytes,
                 'total_bytes' => $totalBytes === false ? 0 : $totalBytes,
+                'used_bytes' => $diskUsedBytes,
+                'usage_percent' => $diskUsagePercent,
             ],
             'log' => [
                 'size_bytes' => $logSize === false ? 0 : $logSize,
@@ -68,6 +83,11 @@ class SystemOperationsHealth
             'security' => [
                 'failed_logins_24h' => $failedLogins,
                 'security_changes_24h' => $securityChanges,
+            ],
+            'backup' => [
+                'last_run' => $backupLastRun,
+                'filename' => is_string($backupFilename) ? $backupFilename : null,
+                'available' => $backupPath !== null && is_file($backupPath),
             ],
         ];
     }

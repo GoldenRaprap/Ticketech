@@ -13,11 +13,13 @@ use App\Services\TicketSubmissionSettings;
 use App\Services\TurnstileVerifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AdminSystemSettingsController extends Controller
 {
@@ -52,10 +54,6 @@ class AdminSystemSettingsController extends Controller
                 TicketRetentionPolicy::LAST_REMOVED_SETTING,
                 'operations.backup.last_run',
                 'operations.backup.last_file',
-                'operations.report.enabled',
-                'operations.report.frequency',
-                'operations.report.recipient',
-                'operations.report.last_sent',
             ])
             ->pluck('value', 'setting');
         $mailer = config('mail.default');
@@ -121,10 +119,11 @@ class AdminSystemSettingsController extends Controller
             'ticketRetentionLastRemoved' => $retentionPolicy->lastRemoved(),
             'operationsBackupLastRun' => $settings->get('operations.backup.last_run'),
             'operationsBackupLastFile' => $settings->get('operations.backup.last_file'),
-            'operationsReportEnabled' => $settings->get('operations.report.enabled', '0') === '1',
-            'operationsReportFrequency' => $settings->get('operations.report.frequency', 'weekly'),
-            'operationsReportRecipient' => $settings->get('operations.report.recipient'),
-            'operationsReportLastSent' => $settings->get('operations.report.last_sent'),
+            'failedJobs' => DB::table('failed_jobs')
+                ->select(['id', 'uuid', 'connection', 'queue', 'exception', 'failed_at'])
+                ->latest('failed_at')
+                ->limit(25)
+                ->get(),
         ]);
     }
 
@@ -358,48 +357,106 @@ class AdminSystemSettingsController extends Controller
         );
     }
 
-    public function updateOperationsReport(
+    public function downloadDatabaseBackup(): BinaryFileResponse
+    {
+        $filename = DB::table('system_settings')
+            ->where('setting', 'operations.backup.last_file')
+            ->value('value');
+
+        abort_if(! is_string($filename) || basename($filename) !== $filename, 404);
+
+        $path = storage_path('app/backups/'.$filename);
+        abort_unless(is_file($path), 404);
+
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/sql',
+        ]);
+    }
+
+    public function downloadApplicationLog(): BinaryFileResponse
+    {
+        $path = storage_path('logs/laravel.log');
+        abort_unless(is_file($path), 404);
+
+        return response()->download($path, 'laravel.log', [
+            'Content-Type' => 'text/plain',
+        ]);
+    }
+
+    public function retryFailedJob(
+        Request $request,
+        AuditActivityLogger $auditLogger,
+        int $failedJob,
+    ): RedirectResponse {
+        abort_unless(DB::table('failed_jobs')->where('id', $failedJob)->exists(), 404);
+
+        Artisan::call('queue:retry', ['id' => [(string) $failedJob]]);
+        $auditLogger->record(
+            $request,
+            'failed_job_retried',
+            'Retried failed queue job #'.$failedJob.'.',
+            properties: ['failed_job_id' => $failedJob],
+        );
+
+        return to_route('admin.system-settings')->with('status', 'The failed queue job was submitted for retry.');
+    }
+
+    public function retryAllFailedJobs(
         Request $request,
         AuditActivityLogger $auditLogger,
     ): RedirectResponse {
-        $validated = $request->validate([
-            'report_enabled' => ['required', 'boolean'],
-            'report_frequency' => ['required', 'in:daily,weekly,monthly'],
-            'report_recipient' => ['nullable', 'email', 'max:255'],
-        ]);
-
-        if ((bool) $validated['report_enabled'] && empty($validated['report_recipient'])) {
-            return back()->withErrors(['report_recipient' => 'A recipient email is required when scheduled reports are enabled.']);
+        $count = DB::table('failed_jobs')->count();
+        if ($count === 0) {
+            return to_route('admin.system-settings')->with('status', 'There are no failed queue jobs to retry.');
         }
 
-        $settings = [
-            'operations.report.enabled' => (bool) $validated['report_enabled'] ? '1' : '0',
-            'operations.report.frequency' => $validated['report_frequency'],
-            'operations.report.recipient' => trim((string) ($validated['report_recipient'] ?? '')),
-        ];
-
-        DB::transaction(function () use ($settings): void {
-            foreach ($settings as $setting => $value) {
-                DB::table('system_settings')->updateOrInsert(
-                    ['setting' => $setting],
-                    ['value' => $value, 'created_at' => now(), 'updated_at' => now()],
-                );
-            }
-        });
-
+        Artisan::call('queue:retry', ['id' => ['all']]);
         $auditLogger->record(
             $request,
-            'operations_report_settings_updated',
-            'Updated scheduled operations report settings.',
-            properties: $settings,
+            'failed_jobs_retried',
+            "Submitted {$count} failed queue job(s) for retry.",
+            properties: ['failed_job_count' => $count],
         );
 
-        return to_route('admin.system-settings')->with(
-            'status',
-            (bool) $validated['report_enabled']
-                ? 'Scheduled operations reports enabled.'
-                : 'Scheduled operations reports disabled.',
+        return to_route('admin.system-settings')->with('status', "{$count} failed queue job(s) submitted for retry.");
+    }
+
+    public function clearFailedJob(
+        Request $request,
+        AuditActivityLogger $auditLogger,
+        int $failedJob,
+    ): RedirectResponse {
+        abort_unless(DB::table('failed_jobs')->where('id', $failedJob)->exists(), 404);
+
+        DB::table('failed_jobs')->where('id', $failedJob)->delete();
+        $auditLogger->record(
+            $request,
+            'failed_job_cleared',
+            'Cleared failed queue job #'.$failedJob.'.',
+            properties: ['failed_job_id' => $failedJob],
         );
+
+        return to_route('admin.system-settings')->with('status', 'The failed queue job was cleared.');
+    }
+
+    public function clearAllFailedJobs(
+        Request $request,
+        AuditActivityLogger $auditLogger,
+    ): RedirectResponse {
+        $count = DB::table('failed_jobs')->count();
+        if ($count === 0) {
+            return to_route('admin.system-settings')->with('status', 'There are no failed queue jobs to clear.');
+        }
+
+        DB::table('failed_jobs')->delete();
+        $auditLogger->record(
+            $request,
+            'failed_jobs_cleared',
+            "Cleared {$count} failed queue job(s).",
+            properties: ['failed_job_count' => $count],
+        );
+
+        return to_route('admin.system-settings')->with('status', "{$count} failed queue job(s) cleared.");
     }
 
     private function updatePublicFeatureAvailability(

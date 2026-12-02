@@ -93,17 +93,34 @@
                 <div class="stat-head"><span>Queue</span><span class="mini-indicator">◷</span></div>
                 <strong class="operations-health-value"><span>{{ $operationsHealth['queue']['pending'] }}</span> pending</strong>
                 <small>{{ $operationsHealth['queue']['failed'] }} failed job(s)</small>
+                <a class="admin-security-audit-link" href="{{ route('admin.system-settings').'#failed-queue-jobs' }}">Manage failed jobs <span aria-hidden="true">→</span></a>
+            </article>
+            <article class="stat-card stat-card--dashboard">
+                <div class="stat-head"><span>Disk</span><span class="mini-indicator">▤</span></div>
+                <strong class="operations-health-value">{{ $operationsHealth['disk']['usage_percent'] }}% used</strong>
+                <small>{{ round($operationsHealth['disk']['free_bytes'] / 1073741824, 1) }} GB free</small>
             </article>
             <article class="stat-card stat-card--dashboard">
                 <div class="stat-head"><span>Application log</span><span class="mini-indicator">▦</span></div>
                 <strong class="operations-health-value"><span>{{ $operationsHealth['log']['recent_errors'] }}</span> errors</strong>
                 <small>{{ round($operationsHealth['log']['size_bytes'] / 1048576, 1) }} MB log size</small>
+                @if ($operationsHealth['log']['size_bytes'] > 0)
+                    <a class="admin-security-audit-link" href="{{ route('admin.system-settings.application-log.download') }}">Download application log <span aria-hidden="true">→</span></a>
+                @endif
             </article>
             <article class="stat-card stat-card--dashboard">
                 <div class="stat-head"><span>Security (24h)</span><span class="mini-indicator">⚑</span></div>
                 <strong class="operations-health-value"><span>{{ $operationsHealth['security']['failed_logins_24h'] }}</span> failed sign-ins</strong>
                 <small>{{ $operationsHealth['security']['security_changes_24h'] }} access or security change(s)</small>
                 <a class="admin-security-audit-link" href="{{ route('admin.audit-logs', ['event' => 'login_failed']) }}">Review failed sign-ins in Audit Logs <span aria-hidden="true">→</span></a>
+            </article>
+            <article class="stat-card stat-card--dashboard">
+                <div class="stat-head"><span>Database backup</span><span class="mini-indicator">{{ $operationsHealth['backup']['available'] ? '✓' : '!' }}</span></div>
+                <strong class="operations-health-value">{{ $operationsHealth['backup']['available'] ? 'Available' : 'Not available' }}</strong>
+                <small>{{ $operationsHealth['backup']['last_run'] ? \Illuminate\Support\Carbon::parse($operationsHealth['backup']['last_run'])->timezone('Asia/Manila')->format('M j, Y g:i A') : 'No backup created yet' }}</small>
+                @if ($operationsHealth['backup']['available'])
+                    <a class="admin-security-audit-link" href="{{ route('admin.system-settings.operations-backup.download') }}">Download latest backup <span aria-hidden="true">→</span></a>
+                @endif
             </article>
         </div>
     </section>

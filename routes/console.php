@@ -19,7 +19,3 @@ Schedule::command('tickets:expire-pending-email-verifications')
 Schedule::command('tickets:apply-retention-policy')
     ->daily()
     ->withoutOverlapping(60);
-
-Schedule::command('operations:send-scheduled-report')
-    ->daily()
-    ->withoutOverlapping(60);

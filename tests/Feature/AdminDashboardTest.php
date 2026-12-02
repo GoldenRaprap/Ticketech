@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AdminDashboardTest extends TestCase
@@ -34,7 +36,13 @@ class AdminDashboardTest extends TestCase
             ->get(route('admin.dashboard'))
             ->assertOk()
             ->assertViewHas('operationsHealth', function (array $health): bool {
-                return isset($health['database'], $health['disk'], $health['queue'], $health['security']);
+                return isset(
+                    $health['database'],
+                    $health['disk'],
+                    $health['queue'],
+                    $health['security'],
+                    $health['backup'],
+                );
             });
     }
 
@@ -47,6 +55,51 @@ class AdminDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('Review failed sign-ins in Audit Logs')
             ->assertSee(route('admin.audit-logs', ['event' => 'login_failed']), false);
+    }
+
+    public function test_admin_can_download_application_log(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $path = storage_path('logs/laravel.log');
+        $existingContent = is_file($path) ? file_get_contents($path) : null;
+
+        if (! is_dir(dirname($path))) {
+            mkdir(dirname($path), 0755, true);
+        }
+        file_put_contents($path, 'test application log');
+
+        try {
+            $this->actingAs($admin)
+                ->get(route('admin.system-settings.application-log.download'))
+                ->assertOk()
+                ->assertDownload('laravel.log');
+        } finally {
+            if ($existingContent !== null) {
+                file_put_contents($path, $existingContent);
+            } elseif (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function test_admin_can_clear_a_failed_job(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $failedJobId = DB::table('failed_jobs')->insertGetId([
+            'uuid' => (string) Str::uuid(),
+            'connection' => 'database',
+            'queue' => 'default',
+            'payload' => '{}',
+            'exception' => 'Test failed job',
+            'failed_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.system-settings.failed-jobs.clear', $failedJobId))
+            ->assertRedirect(route('admin.system-settings'))
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseMissing('failed_jobs', ['id' => $failedJobId]);
     }
 
     private function createTicket(string $ticketNumber, string $requesterEmail): Ticket

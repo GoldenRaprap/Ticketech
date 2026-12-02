@@ -203,6 +203,16 @@ Route::prefix('admin')->name('admin.')->middleware(['audit.activity', 'admin'])-
         ->name('system-settings.ticket-retention.run');
     Route::post('/system-settings/operations-backup/run', [AdminSystemSettingsController::class, 'runDatabaseBackup'])
         ->name('system-settings.operations-backup.run');
-    Route::put('/system-settings/operations-report', [AdminSystemSettingsController::class, 'updateOperationsReport'])
-        ->name('system-settings.operations-report.update');
+    Route::get('/system-settings/operations-backup/download', [AdminSystemSettingsController::class, 'downloadDatabaseBackup'])
+        ->name('system-settings.operations-backup.download');
+    Route::get('/system-settings/application-log/download', [AdminSystemSettingsController::class, 'downloadApplicationLog'])
+        ->name('system-settings.application-log.download');
+    Route::post('/system-settings/failed-jobs/retry-all', [AdminSystemSettingsController::class, 'retryAllFailedJobs'])
+        ->name('system-settings.failed-jobs.retry-all');
+    Route::delete('/system-settings/failed-jobs/clear-all', [AdminSystemSettingsController::class, 'clearAllFailedJobs'])
+        ->name('system-settings.failed-jobs.clear-all');
+    Route::post('/system-settings/failed-jobs/{failedJob}/retry', [AdminSystemSettingsController::class, 'retryFailedJob'])
+        ->name('system-settings.failed-jobs.retry');
+    Route::delete('/system-settings/failed-jobs/{failedJob}', [AdminSystemSettingsController::class, 'clearFailedJob'])
+        ->name('system-settings.failed-jobs.clear');
 });

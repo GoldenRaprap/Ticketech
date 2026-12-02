@@ -84,7 +84,7 @@ are blocked by the script execution policy, use `npm.cmd` instead.
 ## Scheduled operations
 
 The Laravel scheduler runs recurring SLA alerts, pending-email expiry,
-ticket-retention cleanup, and scheduled operations reports. In production,
+ticket-retention cleanup, and pending-email expiry. In production,
 configure a single cron entry to invoke `php artisan schedule:run` every minute.
 
 For background email and queue processing, start a queue worker:
